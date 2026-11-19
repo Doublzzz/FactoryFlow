@@ -1,12 +1,12 @@
 # Status / 当前状态
 
-## Source update / 源码更新 — 2026-11-09
+## Source update / 源码更新 — 2026-11-18
 
-Optional MCP source now provides six read-only tools, including paginated customer search, complete order lookup and committed-confirmation recovery after interruption. Explicit synthetic-only operator configuration adds preview and confirmation, for eight tools total. The matching backend adds three GET endpoints; schema remains `0018_purchase_documents`.
+The current source includes the 2026-11-17 portable FF + MCP build mode, separate original-order intake and text-only statement-reply checks. Seven default read tools; nine with explicit synthetic order preview/confirmation; intake is a separate one-tool operator connector. Schema remains `0018_purchase_documents`. See [MCP setup](../apps/mcp/README.en.md), [portable instructions](PORTABLE-AI-GUIDE-en.txt) and [verification](VERIFICATION.md).
 
-新增可选 MCP 源码及三个后端查询接口。默认只读；中断后用原编号核对，unknown 不自动补写。使用方式见 [中文](../apps/mcp/README.md) / [English](../apps/mcp/README.en.md)，检查范围见 [VERIFICATION](VERIFICATION.md)。
+FF 页内、豆包工作、WorkBuddy 已读取同一合成回复上下文；人选回复并核对后通过原表单操作。附件未读，不推断收款。两条手机路径已接收同一合成 PDF，复用原件/识别记录，止于待确认，正式订单为零。独立合成验证不代表真实工厂材料或所有设备验收。
 
-This source update does not replace the preview.3 Windows ZIP, create a new release tag, change existing installations or establish factory acceptance. The package records below retain their original versions and results.
+This is a source update. The existing preview.3 Windows ZIP and release tag remain unchanged; a new portable binary is pending second-machine acceptance. It does not switch existing installations or claim new clean-machine/factory acceptance. Historical records below retain their dated scope and results.
 
 ## v0.1.0-preview.3 — 2026-11-04
 

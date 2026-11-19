@@ -82,11 +82,14 @@ from factoryflow.modules.purchasing.adapters.http import router as purchasing_ro
 from factoryflow.modules.purchasing.adapters.repository import PurchasingRepository
 from factoryflow.modules.purchasing.public import PurchasingService, PurchasingWork
 from factoryflow.modules.statements.adapters.archive_repository import ArchiveStatementRepository
+from factoryflow.modules.statements.adapters.check_evidence import CheckEvidence
+from factoryflow.modules.statements.adapters.check_http import router as statement_check_router
 from factoryflow.modules.statements.adapters.customer_excel import (
     inspect_template,
     preview_grid,
     validate_mapping,
 )
+from factoryflow.modules.statements.adapters.deepseek_check import DeepSeekStatementCheck
 from factoryflow.modules.statements.adapters.excel import render_excel
 from factoryflow.modules.statements.adapters.export_repository import StatementExportRepository
 from factoryflow.modules.statements.adapters.http import router as statement_router
@@ -99,6 +102,7 @@ from factoryflow.modules.statements.adapters.template_http import (
     router as statement_template_router,
 )
 from factoryflow.modules.statements.adapters.template_repository import StatementTemplateRepository
+from factoryflow.modules.statements.application.checks import StatementChecks
 from factoryflow.modules.statements.application.export import StatementExports
 from factoryflow.modules.statements.application.lifecycle import StatementLifecycle
 from factoryflow.modules.statements.application.service import StatementService, StatementWork
@@ -131,6 +135,7 @@ class Services:
     raw_inventory: RawInventoryService
     purchasing: PurchasingService
     production: ProductionService
+    statement_checks: StatementChecks
 
     def close(self):
         self.engine.dispose()
@@ -407,6 +412,15 @@ def build_services(settings: Settings, *, delivery_script: Path | None = None) -
         RawInventoryService(inventory_work, inventory_read_work),
         PurchasingService(purchasing_work, purchasing_read_work),
         ProductionService(production_work, production_read_work),
+        StatementChecks(
+            statement_read_work,
+            DeepSeekStatementCheck(settings.statement_ai_key_file, settings.statement_ai_model)
+            if settings.statement_ai_key_file is not None
+            else None,
+            CheckEvidence(settings.statement_ai_evidence_root)
+            if settings.statement_ai_evidence_root is not None
+            else None,
+        ),
     )
 
 
@@ -665,6 +679,7 @@ def create_app(web_directory: Path | None = None, settings: Settings | None = No
     application.include_router(statement_router, prefix="/api/v1")
     application.include_router(statement_template_router, prefix="/api/v1")
     application.include_router(statement_lifecycle_router, prefix="/api/v1")
+    application.include_router(statement_check_router, prefix="/api/v1")
     application.include_router(archive_router, prefix="/api/v1")
 
     @application.get("/api/v1/health/ready", operation_id="getReadiness", responses=ERROR_RESPONSES)

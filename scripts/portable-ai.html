@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FactoryFlow · AI 与 MCP 配置</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172433;font:16px/1.6 system-ui,sans-serif}main{max-width:760px;margin:40px auto;padding:0 20px 40px}h1{font-size:28px;margin:0}h2{font-size:20px;margin:0 0 12px}section{background:white;border:1px solid #dce2e7;border-radius:12px;padding:24px;margin:20px 0}p{margin:8px 0 16px}.muted{color:#536171;font-size:14px}input[type=password],textarea{font:inherit;width:100%;padding:10px;border:1px solid #9ba8b5;border-radius:6px}textarea{font:13px/1.5 monospace;min-height:230px}button{padding:10px 16px;background:#166354;color:white;border:0;border-radius:6px;font:inherit;cursor:pointer;margin:12px 8px 0 0}button.secondary{background:#e8edef;color:#253643}button:disabled{opacity:.6;cursor:wait}label{display:block;margin-top:12px}#message{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 0}#message.error{color:#a22222}.path{overflow-wrap:anywhere}details{margin-top:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+</style>
+<main><h1>AI 与 MCP 配置</h1><p class="muted path" id="directory"></p><div id="message" role="status" aria-live="polite"></div>
+<section><h2>FF 页面内的 AI 检查</h2><p>使用您自己的 DeepSeek API Key。点击“检查这条回复”时，会把选中客户回复和相关对账明细发给 DeepSeek，并产生 API 用量。普通业务和人工对账无需 Key。</p><p id="key-state"></p>
+<form id="key-form"><label for="key">DeepSeek API Key</label><input id="key" type="password" autocomplete="new-password" maxlength="1024" placeholder="粘贴完整 Key" required><button>保存并重启本包</button><button type="button" class="secondary" id="clear-key">清除 Key</button></form>
+<p class="muted">保存前请先保存 FF 页面里的录入。Key 仅以本机文件保存在本包 data/private 中，不会回显。勿把使用后的 data 目录发给别人。</p></section>
+<section><h2>豆包 / WorkBuddy 只读连接</h2><p>创建专用只读账号，供客户端查询本包数据。客户端使用自己的模型和登录／Key；此处不会替它配置模型。</p>
+<label><input id="synthetic" type="checkbox"> 本包当前只放合成测试数据</label><button id="mcp">创建或刷新只读连接</button>
+<div id="connection" hidden><label for="client-config">客户端 JSON 配置（不含密码或 API Key）</label><textarea id="client-config" readonly></textarea><button class="secondary" id="copy">复制配置</button><p class="muted">完整文件也保存在 data/mcp-client.json。连接后应看到 7 个只读工具。换解压目录或恢复备份后，重新点击上面的按钮并更新客户端配置。</p><details><summary>客户端分栏填写时</summary><p class="muted">类型 stdio；环境变量留空。命令与参数逐项如下：</p><pre id="fields"></pre></details></div>
+<p class="muted">客户端会接收被查询的业务资料，可能交给其云端模型。最后仍回 FF 人工确认业务处理。</p></section>
+<section><h2>收订单原件连接</h2><p>当前仅供合成数据测试。把订单文件放入下方“收单投递”文件夹，再让客户端“收订单原件”。文件将进入 FF 待核对，核对无误后由您在 FF 确认订单。</p><p class="path" id="intake-directory"></p>
+<label><input id="intake-synthetic" type="checkbox"> 本包当前只放合成测试数据</label><button id="intake">创建或刷新收订单原件连接</button>
+<div id="intake-connection" hidden><label for="intake-config">客户端 JSON 配置</label><textarea id="intake-config" readonly></textarea><button class="secondary" id="intake-copy">复制收单配置</button><p class="muted">配置文件：data/mcp-intake-client.json。连接后有 1 个“收订单原件”工具。已有只读连接可继续保留。</p><details><summary>客户端分栏填写时</summary><p class="muted">类型 stdio；环境变量留空。命令与参数逐项如下：</p><pre id="intake-fields"></pre></details></div>
+<p class="muted">客户端可能把订单原件和识别结果交给其云端模型。此连接使用独立收单账号；确认订单仍在 FF 页面操作。</p></section></main>
+<script nonce="__CSP_NONCE__">
+const token=location.hash.slice(1);history.replaceState(null,'',location.pathname);
+const message=document.querySelector('#message');
+function show(text,error=false){message.textContent=text;message.className=error?'error':''}
+function render(state){if(!('existing'in state))return;document.querySelector('#directory').textContent='本包数据：'+state.data_directory;document.querySelector('#key-state').textContent=state.key_configured?'已配置 Key（未在此页面验证有效性）':'尚未配置 Key';if(!state.existing)show('请先双击“启动 FF”完成首次设置。');document.querySelector('#synthetic').checked=state.synthetic;document.querySelector('#intake-directory').textContent='投递文件夹：'+state.intake_directory;document.querySelector('#intake-synthetic').checked=state.intake_synthetic;const intakeConfig=state.intake_client_configuration;document.querySelector('#intake-connection').hidden=!intakeConfig;if(intakeConfig){document.querySelector('#intake-config').value=JSON.stringify(intakeConfig,null,2);const s=intakeConfig.mcpServers['factoryflow-intake'];document.querySelector('#intake-fields').textContent='命令：'+s.command+'\n\n参数（每项一行）：\n'+s.args.join('\n')}const config=state.client_configuration;document.querySelector('#connection').hidden=!config;if(config){document.querySelector('#client-config').value=JSON.stringify(config,null,2);const s=config.mcpServers['factoryflow-readonly'];document.querySelector('#fields').textContent='命令：'+s.command+'\n\n参数（每项一行）：\n'+s.args.join('\n')}}
+async function send(body){document.querySelectorAll('button').forEach(b=>b.disabled=true);show('正在处理，请稍候…');try{const r=await fetch('/start',{method:'POST',headers:{'Content-Type':'application/json','X-FactoryFlow-Setup':token},body:JSON.stringify(body)});const data=await r.json();render(data);show(data.errors?Object.values(data.errors).join('\n'):(data.message||'操作未完成。'),!!data.errors||!r.ok)}catch{show('连接未完成，请重新打开配置入口查看状态。',true)}finally{document.querySelector('#key').value='';document.querySelectorAll('button').forEach(b=>b.disabled=false)}}
+document.querySelector('#key-form').onsubmit=e=>{e.preventDefault();send({action:'key',key:document.querySelector('#key').value})};
+document.querySelector('#clear-key').onclick=()=>send({action:'clear-key'});
+document.querySelector('#mcp').onclick=()=>send({action:'mcp',synthetic:document.querySelector('#synthetic').checked});
+document.querySelector('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(document.querySelector('#client-config').value);show('配置已复制。')}catch{document.querySelector('#client-config').select();show('请按 Ctrl+C 复制选中的配置。')}};
+document.querySelector('#intake').onclick=()=>send({action:'intake',synthetic:document.querySelector('#intake-synthetic').checked});
+document.querySelector('#intake-copy').onclick=async()=>{try{await navigator.clipboard.writeText(document.querySelector('#intake-config').value);show('收单配置已复制。')}catch{document.querySelector('#intake-config').select();show('请按 Ctrl+C 复制选中的配置。')}};
+fetch('/state',{headers:{'X-FactoryFlow-Setup':token}}).then(async r=>{const s=await r.json();if(r.ok)render(s);else show(s.message||'配置页面已失效，请重新打开。',true)}).catch(()=>show('连接未完成，请重新打开配置入口。',true));
+</script></html>

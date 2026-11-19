@@ -1569,6 +1569,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statements/{statement_id}/ai-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Reply */
+        post: operations["checkStatementReply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/statements/{statement_id}/approve": {
         parameters: {
             query?: never;
@@ -1580,6 +1597,23 @@ export interface paths {
         put?: never;
         /** Approve */
         post: operations["approveStatementQuantity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/statements/{statement_id}/check-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check Context */
+        get: operations["getStatementCheckContext"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2182,6 +2216,237 @@ export interface components {
             code: "TABLE_COVERAGE_UNRESOLVED";
             /** Page */
             page: number;
+        };
+        /** CheckAllocation */
+        CheckAllocation: {
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Quantity */
+            quantity: string;
+            /**
+             * Statement Id
+             * Format: uuid
+             */
+            statement_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "reserved" | "settled";
+            /** Unit Price */
+            unit_price: string;
+            /** Version */
+            version: number;
+        };
+        /** CheckApproval */
+        CheckApproval: {
+            /** Available Quantity */
+            available_quantity: string;
+            /**
+             * Feedback Id
+             * Format: uuid
+             */
+            feedback_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Quantity */
+            quantity: string;
+            /** Reserved Quantity */
+            reserved_quantity: string;
+            /**
+             * Sent Id
+             * Format: uuid
+             */
+            sent_id: string;
+            /** Settled Quantity */
+            settled_quantity: string;
+            /**
+             * Statement Id
+             * Format: uuid
+             */
+            statement_id: string;
+            /** Target End */
+            target_end: string;
+            /** Target Start */
+            target_start: string;
+            /** Unit Price */
+            unit_price: string;
+            /** Version */
+            version: number;
+        };
+        /** CheckCalculation */
+        CheckCalculation: {
+            /** Priced Subtotal */
+            priced_subtotal: string;
+            /** Tax Amount */
+            tax_amount: string | null;
+            /** Tax Base */
+            tax_base: string | null;
+            /** Total */
+            total: string | null;
+            /** Warnings */
+            warnings: string[];
+        };
+        /** CheckFeedback */
+        CheckFeedback: {
+            /** Has Attachment */
+            has_attachment: boolean;
+            /** Has Text */
+            has_text: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Note */
+            note: string;
+            /** Occurred On */
+            occurred_on: string;
+            /**
+             * Statement Id
+             * Format: uuid
+             */
+            statement_id: string;
+            /** Statement Version */
+            statement_version: number;
+        };
+        /** CheckFeedbackPage */
+        CheckFeedbackPage: {
+            /** Complete */
+            complete: boolean;
+            /** Items */
+            items: components["schemas"]["CheckFeedback"][];
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "feedback_choices";
+            /** Next Cursor */
+            next_cursor: string | null;
+            /**
+             * Statement Id
+             * Format: uuid
+             */
+            statement_id: string;
+            /** Statement Version */
+            statement_version: number;
+        };
+        /** CheckLine */
+        CheckLine: {
+            /** Allocations */
+            allocations: components["schemas"]["CheckAllocation"][];
+            /** Approvals */
+            approvals: components["schemas"]["CheckApproval"][];
+            /** Can Review */
+            can_review: boolean;
+            /** Draft Quantity */
+            draft_quantity: string;
+            /** External Document Number */
+            external_document_number: string;
+            /** Reviews */
+            reviews: components["schemas"]["CheckReview"][];
+            source: components["schemas"]["StatementSource"];
+            /** Source Ref */
+            source_ref: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "included" | "deferred" | "source_void" | "released";
+            /** Transfers */
+            transfers: components["schemas"]["CheckTransfer"][];
+            /** Unit Price */
+            unit_price: string | null;
+        };
+        /** CheckReview */
+        CheckReview: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Quantity */
+            quantity: string;
+            /** Remaining Quantity */
+            remaining_quantity: string;
+            /**
+             * Statement Id
+             * Format: uuid
+             */
+            statement_id: string;
+            /** Version */
+            version: number;
+        };
+        /** CheckStatement */
+        CheckStatement: {
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "CNY" | "USD";
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Customer Name */
+            customer_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Period End */
+            period_end: string;
+            /** Period Start */
+            period_start: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "confirmed" | "void" | "abandoned";
+            /** Version */
+            version: number;
+        };
+        /** CheckTransfer */
+        CheckTransfer: {
+            /** Approval Id */
+            approval_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Quantity */
+            quantity: string;
+            /**
+             * Review Id
+             * Format: uuid
+             */
+            review_id: string;
+            /**
+             * Statement Id
+             * Format: uuid
+             */
+            statement_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "claimed" | "approved";
+            /** Version */
+            version: number;
         };
         /** ClaimReviewInput */
         ClaimReviewInput: {
@@ -5218,6 +5483,127 @@ export interface components {
             next_cursor: string | null;
             /** Overlapping Statements */
             overlapping_statements: string[];
+        };
+        /** StatementCheckContext */
+        StatementCheckContext: {
+            calculation: components["schemas"]["CheckCalculation"];
+            /** Context Digest */
+            context_digest: string;
+            feedback: components["schemas"]["CheckFeedback"];
+            /** Feedback Current */
+            feedback_current: boolean;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "context";
+            /** Limitations */
+            limitations: string[];
+            /** Lines */
+            lines: components["schemas"]["CheckLine"][];
+            /** Read At */
+            read_at: string;
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "statement-check-context-v1";
+            statement: components["schemas"]["CheckStatement"];
+        };
+        /** StatementCheckFinding */
+        StatementCheckFinding: {
+            /** Can Review */
+            can_review: boolean;
+            /** Comparison Quantity */
+            comparison_quantity: string | null;
+            /** Difference */
+            difference: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "quantity_difference" | "next_period" | "unit_mismatch" | "needs_confirmation" | "no_issue";
+            /**
+             * Quantity Scope
+             * @enum {string}
+             */
+            quantity_scope: "this_delivery" | "cumulative" | "unknown";
+            /** Question */
+            question: string;
+            /** Quote */
+            quote: string;
+            /** Reason */
+            reason: string;
+            /** Reported Quantity */
+            reported_quantity: string | null;
+            /** Reported Unit */
+            reported_unit: string | null;
+            /** Source Ref */
+            source_ref: string | null;
+            /**
+             * Validation
+             * @enum {string}
+             */
+            validation: "supported" | "needs_confirmation";
+        };
+        /** StatementCheckInput */
+        StatementCheckInput: {
+            /** Context Digest */
+            context_digest: string;
+            /**
+             * Feedback Id
+             * Format: uuid
+             */
+            feedback_id: string;
+        };
+        /** StatementCheckResult */
+        StatementCheckResult: {
+            /** Context Digest */
+            context_digest: string;
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /**
+             * Feedback Id
+             * Format: uuid
+             */
+            feedback_id: string;
+            /** Findings */
+            findings: components["schemas"]["StatementCheckFinding"][];
+            /** Limitations */
+            limitations: string[];
+            /** Provider */
+            provider: string;
+            /** Requested Model */
+            requested_model: string;
+            /** Response Model */
+            response_model: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Statement Id
+             * Format: uuid
+             */
+            statement_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "stale";
+            /** Uncovered Source Refs */
+            uncovered_source_refs: string[];
+            usage: components["schemas"]["StatementCheckUsage"];
+        };
+        /** StatementCheckUsage */
+        StatementCheckUsage: {
+            /** Completion Tokens */
+            completion_tokens: number | null;
+            /** Prompt Tokens */
+            prompt_tokens: number | null;
+            /** Total Tokens */
+            total_tokens: number | null;
         };
         /** StatementCorrection */
         StatementCorrection: {
@@ -14447,6 +14833,88 @@ export interface operations {
             };
         };
     };
+    checkStatementReply: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                statement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatementCheckInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementCheckResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     approveStatementQuantity: {
         parameters: {
             query?: never;
@@ -14472,6 +14940,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatementApproval"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getStatementCheckContext: {
+        parameters: {
+            query?: {
+                feedback_id?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                statement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckFeedbackPage"] | components["schemas"]["StatementCheckContext"];
                 };
             };
             /** @description Unauthorized */

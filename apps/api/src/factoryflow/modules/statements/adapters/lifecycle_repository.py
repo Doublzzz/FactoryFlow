@@ -121,6 +121,82 @@ class LifecycleRepository:
             "next_cursor": str(ids[limit - 1]) if len(ids) > limit else None,
         }
 
+    def check_feedback_page(self, actor, statement_id, cursor, limit):
+        ids = list(
+            self.conn.execute(
+                text(
+                    "SELECT id FROM statement_evidence WHERE organization_id=:org "
+                    "AND statement_id=:statement AND kind='feedback' "
+                    "AND (CAST(:cursor AS uuid) IS NULL OR id<CAST(:cursor AS uuid)) "
+                    "ORDER BY id DESC LIMIT :limit"
+                ),
+                {
+                    "org": actor.organization_id,
+                    "statement": statement_id,
+                    "cursor": cursor,
+                    "limit": limit + 1,
+                },
+            ).scalars()
+        )
+        return {
+            "items": [self.get(actor, "evidence", identifier) for identifier in ids[:limit]],
+            "next_cursor": str(ids[limit - 1]) if len(ids) > limit else None,
+        }
+
+    def check_related(self, actor, customer_id, source_keys):
+        """Include related cross-period consumption, under the caller's read snapshot."""
+        result = {kind: [] for kind in ("approvals", "reviews", "allocations", "transfers")}
+        if not source_keys:
+            return result
+        sources = json.dumps([{"delivery": d, "line": line} for d, line in source_keys])
+        total = 0
+        for kind in ("approvals", "reviews"):
+            identifiers = list(
+                self.conn.execute(
+                    text(
+                        f"SELECT s.id FROM statement_{kind} s "
+                        "WHERE s.organization_id=:org AND s.customer_id=:customer AND EXISTS ("
+                        "SELECT 1 FROM jsonb_to_recordset(CAST(:sources AS jsonb)) "
+                        "AS k(delivery text,line text) "
+                        "WHERE CAST(k.delivery AS uuid)=s.delivery_id "
+                        "AND CAST(k.line AS uuid)=s.order_line_id) ORDER BY s.id LIMIT 501"
+                    ),
+                    {"org": actor.organization_id, "customer": customer_id, "sources": sources},
+                ).scalars()
+            )
+            total += len(identifiers)
+            if total > 500:
+                raise BusinessError("STATEMENT_CHECK_TOO_LARGE")
+            result[kind] = [self.get(actor, kind, identifier) for identifier in identifiers]
+        for kind, owner, column, statuses in (
+            ("allocations", "approvals", "approval_id", "'reserved','settled'"),
+            ("review_transfers", "reviews", "review_id", "'claimed','approved'"),
+        ):
+            identifiers = [row["id"] for row in result[owner]]
+            if not identifiers:
+                continue
+            rows = list(
+                self.conn.execute(
+                    text(
+                        f"SELECT * FROM statement_{kind} WHERE organization_id=:org "
+                        f"AND customer_id=:customer AND status IN ({statuses}) "
+                        f"AND {column} IN (SELECT CAST(value AS uuid) FROM "
+                        "jsonb_array_elements_text(CAST(:ids AS jsonb))) ORDER BY id LIMIT 501"
+                    ),
+                    {
+                        "org": actor.organization_id,
+                        "customer": customer_id,
+                        "ids": json.dumps(identifiers),
+                    },
+                ).mappings()
+            )
+            total += len(rows)
+            if total > 500:
+                raise BusinessError("STATEMENT_CHECK_TOO_LARGE")
+            target = "transfers" if kind == "review_transfers" else kind
+            result[target] = [serial(row) for row in rows]
+        return result
+
     def add(self, actor, kind, body):
         assert kind in self.TABLES
         row = {

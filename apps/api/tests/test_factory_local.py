@@ -114,6 +114,14 @@ def test_runtime_settings_use_current_bundle_ocr_and_private_paths(factory, tmp_
     assert settings.ocr_engine == "rapid"
     assert settings.ocr_python == factory.OCR_PYTHON
     assert "factoryflow_business" in settings.database_url
+    assert settings.statement_ai_key_file is None
+    assert settings.statement_ai_evidence_root is None
+    key = factory.BASE / "private/deepseek-api-key.txt"
+    key.parent.mkdir()
+    key.write_text("synthetic-test-key", encoding="utf-8")
+    configured, _ = factory.environment(root)
+    assert configured.statement_ai_key_file == key
+    assert configured.statement_ai_evidence_root == root / "ai-evidence"
 
 
 def test_cluster_start_failure_stops_only_verified_new_cluster(factory, monkeypatch):

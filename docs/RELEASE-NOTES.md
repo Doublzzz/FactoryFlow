@@ -1,5 +1,13 @@
 # Release notes / 版本说明
 
+## Source-only sync / 仅源码同步 — 2026-11-18
+
+- Adds the 2026-11-17 portable FF + MCP build mode, separate original-order intake and selected customer-reply text checks. / 纳入 11 月 17 日的便携构建、独立原件收单与选定客户回复文字检查。
+- Seven default viewer tools; nine with explicit synthetic order preview/confirmation. Intake uses a separate one-tool synthetic operator connector and stops at `pending_confirmation`; formal orders still require human review in FF. / 默认七项只读，显式合成订单模式九项；原件收单另设单工具，止于待确认，由人到 FF 核对。
+- Isolated November 17 checks covered both mobile routes receiving the same PDF and three clients reading the same selected-reply context. Attachments are not read by the text checker; model answers require review, and payment facts are not inferred. / 11 月 17 日独立合成验证涵盖两条手机路线同文件去重、三端同上下文；文字检查不读附件，不推断收款，业务动作由人通过原表单确认。
+
+The matching source backend is required. Existing preview.3 binaries and tags remain unchanged; a new portable binary is pending second-machine acceptance. Development evidence is dated separately from this source sync; see [verification](VERIFICATION.md), [MCP setup](../apps/mcp/README.en.md) and the [portable guide](PORTABLE-AI-GUIDE-en.txt). Historical notes below retain their original scope. / 需配套新版后端；现有 preview.3 包与 tag 保持，新便携二进制仍待第二台电脑验收。开发证据不冒充本轮全量重跑，以下保留历史记录。
+
 ## Source update, no new installer / 源码更新，未发新安装包 — 2026-11-09
 
 - Optional stdio MCP adapter: six default viewer queries; synthetic operator preview/confirmation remain explicit opt-in (eight tools total). / 可选 stdio MCP，默认六项只读；合成订单预览与确认须显式启用。

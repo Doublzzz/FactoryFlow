@@ -71,6 +71,18 @@ function value<T>(result: { data?: T; error?: unknown; response: Response }): T 
 }
 
 const serviceErrors: Record<string, string> = {
+  "STATEMENT_CHECK_TOO_LARGE": "本次资料超过检查范围，请缩小明细或回复范围后再试。",
+  "STATEMENT_CHECK_STALE": "资料已变化，这份结果已过期。请刷新后重新检查。",
+  "STATEMENT_CHECK_TEXT_REQUIRED": "文字不足，请先补充客户原话。",
+  "STATEMENT_AI_NOT_CONFIGURED": "本机尚未配置 AI 检查，可继续人工对账。",
+  "STATEMENT_AI_AUTH_FAILED": "模型服务认证失败，请检查 API Key 配置。",
+  "STATEMENT_AI_QUOTA_EXHAUSTED": "模型服务额度不足，可继续人工对账。",
+  "STATEMENT_AI_RATE_LIMITED": "模型服务请求过多，请稍后手动重试。",
+  "STATEMENT_AI_TIMEOUT": "模型回复超时，本次未修改对账记录。",
+  "STATEMENT_AI_UNAVAILABLE": "模型服务暂不可用，可继续人工对账。",
+  "STATEMENT_AI_MODEL_UNAVAILABLE": "当前配置的模型不可用，请检查模型设置。",
+  "STATEMENT_AI_REDIRECT_REFUSED": "模型服务地址异常，本次请求已停止。",
+  "STATEMENT_AI_INVALID_RESPONSE": "模型回复未通过引用或格式校验，请人工核对。",
   "PURCHASE_SHEET_INVALID": "无法读取这份Excel，请另存为.xlsx后重试。",
   "PURCHASE_SHEET_UNSUPPORTED": "Excel含不支持的格式，请移除筛选、宏、外链或复杂对象后重试。",
   "PURCHASE_SHEET_LIMIT": "Excel上限为2MiB、300行、30列；解压后不超过20MiB。",
@@ -297,6 +309,8 @@ export const api = {
   previewApprovalCorrection: (approval_id: string, body: Schemas["CorrectApprovalPreviewInput"]) => client.POST("/api/v1/statement-approvals/{approval_id}/correct-preview", { ...options(), params: { path: { approval_id } }, body }).then(value),
   previewSettlementCorrection: (statement_id: string, body: Schemas["CorrectSettlementPreviewInput"]) => client.POST("/api/v1/statements/{statement_id}/correction-preview", { ...options(), params: { path: { statement_id } }, body }).then(value),
   statementLifecycle: (statement_id: string) => client.GET("/api/v1/statements/{statement_id}/lifecycle", { ...options(), params: { path: { statement_id } } }).then(value),
+  statementCheckContext: (statement_id: string, feedback_id: string) => client.GET("/api/v1/statements/{statement_id}/check-context", { ...options(), params: { path: { statement_id }, query: { feedback_id } } }).then(value),
+  checkStatementReply: (statement_id: string, body: Schemas["StatementCheckInput"]) => client.POST("/api/v1/statements/{statement_id}/ai-check", { ...options(), signal: AbortSignal.timeout(55000), params: { path: { statement_id } }, body }).then(value),
   statementApprovals: (customer_id: string, cursor?: string) => client.GET("/api/v1/statement-approvals", { ...options(), params: { query: { customer_id, ...(cursor ? { cursor } : {}), limit: 50 } } }).then(value),
   statementReviews: (customer_id: string, cursor?: string) => client.GET("/api/v1/statement-reviews", { ...options(), params: { query: { customer_id, ...(cursor ? { cursor } : {}), limit: 50 } } }).then(value),
   archiveSettings: () => client.GET("/api/v1/archive-settings", options()).then(value),

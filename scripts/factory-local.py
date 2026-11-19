@@ -414,12 +414,15 @@ def environment(root):
         username="ff_runtime",
         password=state["runtime_password"],
     )
+    key = direct(BASE / "private/deepseek-api-key.txt")
     return Settings(
         runtime_url.render_as_string(hide_password=False),
         root / "objects",
         ocr_engine="rapid",
         ocr_python=OCR_PYTHON,
         archive_root=root / "archives",
+        statement_ai_key_file=key if key.is_file() else None,
+        statement_ai_evidence_root=root / "ai-evidence" if key.is_file() else None,
     ), state
 
 

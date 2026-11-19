@@ -8,7 +8,7 @@ from factoryflow_mcp.api import Credentials
 from factoryflow_mcp.server import create_server
 
 
-def test_six_read_tools_and_protocol_rejections():
+def test_seven_read_tools_and_protocol_rejections():
     calls = []
 
     def handler(request):
@@ -32,6 +32,7 @@ def test_six_read_tools_and_protocol_rejections():
                 "factoryflow_find_customers",
                 "factoryflow_get_order",
                 "factoryflow_check_order_confirmation",
+                "factoryflow_statement_check_context",
             }
             for tool in listing.tools:
                 assert tool.annotations.read_only_hint is True
@@ -41,6 +42,7 @@ def test_six_read_tools_and_protocol_rejections():
                     "factoryflow_find_customers",
                     "factoryflow_get_order",
                     "factoryflow_check_order_confirmation",
+                    "factoryflow_statement_check_context",
                 }:
                     continue  # Their successful read paths are covered in test_queries_recovery.
                 args = (

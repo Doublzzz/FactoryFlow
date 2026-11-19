@@ -351,3 +351,41 @@ def test_dotted_version_is_preserved_in_archive_name(package_inputs):
     inputs.output = inputs.output.with_name("FactoryFlow-v0.1.0-preview.1")
     receipt = build(inputs)
     assert Path(receipt["package"]).name == "FactoryFlow-v0.1.0-preview.1.zip"
+
+
+def test_combined_bundle_keeps_mcp_isolated_and_all_entries_bind_portable_data(package_inputs):
+    inputs = package_inputs
+    mcp = inputs.source.parent / "mcp-python"
+    write(mcp / "python.exe", "synthetic MCP executable")
+    write(mcp / "pythonw.exe", "synthetic MCP windowless executable")
+    write(mcp / "Lib/os.py", "# synthetic standard library\n")
+    distribution(mcp / "Lib/site-packages", "tiny-mcp", "2.0")
+    write(inputs.source / "apps/mcp/pyproject.toml", '[project]\ndependencies=["tiny-mcp==2.0"]\n')
+    write(inputs.source / "apps/mcp/src/factoryflow_mcp/__init__.py", "# synthetic MCP\n")
+    for name in ("portable-ai.py", "portable-ai.html", "launch-mcp.py"):
+        write(inputs.source / "scripts" / name, "synthetic portable entry")
+    intake_entry = ROOT / "scripts/receive-order-original.cmd"
+    shutil.copyfile(intake_entry, inputs.source / "scripts" / intake_entry.name)
+    for language in ("", "-en"):
+        write(inputs.source / f"docs/PORTABLE-AI-GUIDE{language}.txt", "synthetic portable guide")
+    receipt = build(inputs, mcp_base=mcp, mcp_site=mcp / "Lib/site-packages")
+    app = inputs.output / "app"
+    manifest = json.loads((app / "bundle.json").read_text())
+    assert manifest["mcp_dependencies"] == {"tiny-mcp": "2.0"}
+    assert manifest["portable_data"] == "../data"
+    assert (app / "runtime/mcp/Lib/site-packages/tiny_mcp/__init__.py").exists()
+    assert not (app / "runtime/python/Lib/site-packages/tiny_mcp").exists()
+    assert not (inputs.output / "安装.cmd").exists()
+    assert not (inputs.output / "Install.cmd").exists()
+    assert (inputs.output / "收订单原件.cmd").read_bytes() == intake_entry.read_bytes()
+    for entry in app.glob("*.cmd"):
+        content = entry.read_text(encoding="utf-8")
+        assert 'for %%I in ("%~dp0..\\data") do set "FF_PORTABLE_DATA=%%~fI"' in content
+        assert '--data-root "%FF_PORTABLE_DATA%"' in content
+    for entry in inputs.output.glob("*.cmd"):
+        if entry.name != "Install Runtime.cmd":
+            assert '--data-root "%~dp0data"' in entry.read_text(encoding="utf-8")
+    assert "scripts/launch-mcp.py" in manifest["files"]
+    assert "third-party/mcp/inventory.json" in manifest["files"]
+    with zipfile.ZipFile(receipt["package"]) as archive:
+        assert not any(name.startswith("data/") for name in archive.namelist())

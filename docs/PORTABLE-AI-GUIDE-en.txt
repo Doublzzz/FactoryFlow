@@ -1,0 +1,65 @@
+FactoryFlow + MCP portable Windows bundle
+
+Receive an original order attachment (synthetic trial)
+Start this bundle in a new folder. Open Configure AI and MCP.cmd, select the synthetic-data checkbox
+under the original order intake section and create the connection. Bundled OCR needs no API key.
+Attach the original PDF, PNG or JPEG as a file (up to 10 MiB) in a new WorkBuddy or Doubao Work task
+connected to this computer. Have the local agent run the bundle-root 收订单原件.cmd with the actual
+attachment path as one argument. This invokes the single intake tool over stdio using only this bundle.
+For native stdio MCP clients, add the generated data/mcp-intake-client.json as a separate connector.
+factoryflow_receive_order_original accepts a basename plus programmatically encoded original bytes,
+or a unique basename staged under data/收单投递. Supply the original SHA-256 when available.
+Verify pending_confirmation, the source ID, order number, quantity and unit against the original.
+In FF, refresh Order sources and stop on the pending row. An identical resend reuses the original source.
+If original bytes are unavailable, attach the file again. Report failed recognition or unknown readback
+as such. Copy the clean ZIP and synthetic samples for another PC, then create that PC's own connection.
+
+Requires Windows 10 1903+ / Windows 11 x64 and Chrome or modern Edge.
+No Codex, system Python, Node, separate PostgreSQL installation, or installer is needed.
+
+Extract the complete ZIP into a NEW writable folder. Double-click Start FactoryFlow.cmd.
+Complete the local setup page and log in with your new account. The distributable is empty:
+no accounts, orders or API keys. Program files are in app; all private data is in data.
+This bundle's entries never select another installation's default data or replace shortcuts.
+Stop with 停止 FF.cmd after saving your work. Closing the browser does not stop the backend.
+
+Configure AI and MCP.cmd opens a local configuration page (Chinese).
+The upper section saves your own DeepSeek API key and restarts this bundle. Save pending
+work first. Obtain a key from https://platform.deepseek.com/; API usage may incur charges.
+Saving does not call the provider or validate the key's balance. This build uses deepseek-flash.
+Only clicking the statement reply check sends the selected text and related statement details.
+Attachments are not read. Core operations and bundled OCR remain available without a key/network.
+The key is stored locally, in plaintext, under data/private; never share the used data folder.
+
+The lower section creates a dedicated viewer and generates data/mcp-client.json, which
+contains no password/key. Tick the checkbox only for a verified synthetic-only dataset.
+Copy the configuration into your desktop MCP client. Keep existing connector entries.
+For split fields, use stdio; copy command and each args element separately, with no extra quotes.
+The command uses app/runtime/mcp/python.exe from this bundle. No npm/uvx/install step is needed.
+Clients start the MCP subprocess themselves; FF must already be running. Expect seven read tools.
+Client AI accounts/keys/billing are separate from the FF page's DeepSeek configuration.
+
+Doubao desktop Work: create a Work task, initialize Local Computer, then
+Skills / Connectors / Companions -> custom connector -> STDIO. Fill command and args
+from the local setup page, save, enable it in the new task and perform a real query.
+This is the local desktop Work route, not remote application-plugin publishing.
+WorkBuddy: Connectors -> custom MCP/configuration. Merge the factoryflow-readonly entry
+under mcpServers, save, enable, reconnect if necessary, choose your available model and query.
+Client menu labels and local-connector availability may vary by version.
+
+Use synthetic data first. Example: order 10 PCS at 2.50 CNY, deliver 4 PCS, reconcile 10.00 CNY;
+save the customer reply "This delivery contained 3 PCS". Ask the client to list saved replies,
+let you choose one, read its complete context and explain differences without modifying data.
+The assistant must retain units, quotes and versions. Settlement does not prove payment.
+
+Back up: 备份 FF.cmd. Copy the verified backup directory to external storage.
+Move to another computer: extract a fresh ZIP, use 恢复 FF 备份.cmd to restore into a new root,
+start, log in with the original business account, then configure API key and MCP again.
+Business backups do not include the API key or local MCP credentials. Do not move a running DB.
+MCP client paths are absolute: regenerate and update them after moving the package.
+查看状态.cmd shows the owned URL, readiness and data directory. No global settings are changed.
+
+See 使用说明.txt for detailed steps, expected results and troubleshooting.
+Licenses are in LICENSE, app/third-party and the runtime LICENSE files. Keep the accompanying
+third-party source archive available. Physical target-machine/factory acceptance remains separate.
+Official references: https://api-docs.deepseek.com/ ; https://open.workbuddy.cn/docs/connector

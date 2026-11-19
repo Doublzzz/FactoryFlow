@@ -17,3 +17,13 @@ All purchase-order samples are fictional and visibly marked SYNTHETIC. Contact d
 PDF metadata uses generic project labels; files contain no signatures, bank accounts, actual phone numbers or private attachments. The project uses the [MIT License](../LICENSE). The UI font retains its adjacent SIL Open Font License, and dependencies retain their own licenses; see [third-party materials](../THIRD-PARTY-NOTICES.md).
 
 Private visibility limits access; it is not a substitute for reviewing every future change. Do not commit generated runtime files, uploads or confidential evidence. This review is scoped to the selected snapshot and does not establish that other repositories or their old histories have been sanitized.
+
+## Optional page AI and original intake / 页内 AI 与原件收取
+
+The optional page check sends the selected saved customer-reply text and its bounded related statement facts to the configured provider. It does not read attachments. No key/network is required for core business or local OCR. Saving a key alone does not call the provider; an actual check can incur provider charges. Desktop MCP clients have separate accounts, keys and billing, and can forward query results to their chosen AI service.
+
+Portable API keys and MCP account credentials are plaintext under the local private data area. Generated client JSON contains paths rather than passwords/keys; protect the referenced credential files and never share a used data directory. Business backups exclude these local AI/MCP secrets: configure them again after restore or moving to a new machine. A clean distributable contains no account, order or API key.
+
+Original intake writes the supplied document and recognition candidates to FF through a separate synthetic operator connector. It is not a read tool and does not confirm an order. Only verified isolated synthetic data is authorized for these connector trials; the synthetic checkbox is a declaration, not a technical proof of isolation. The adapter connects only to explicit IPv4 loopback and creates no public/LAN service. A mobile route additionally depends on the chosen client's handling of attachments and a running connected computer.
+
+页内只发送人选定的回复文字和相关对账事实，附件未读；客户端的数据处理和费用另算。Key/本地 MCP 凭据以明文保存在私有数据区，不入源码、不分享用过的数据目录。恢复后重新配置。收单会保存原件和识别候选，止于待确认；独立合成 operator、只读 viewer 和最终人工确认各有边界。

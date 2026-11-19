@@ -1,0 +1,14 @@
+.statement-ai-check { margin: 1.25rem 0; padding: 1.25rem; border: 1px solid var(--border, #d6e1dc); border-radius: 12px; background: #f5f8f6; }
+.statement-ai-check header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.statement-ai-check header h3 { margin: 0 0 1rem; }
+.statement-ai-check header span, .statement-ai-check small { color: #52625b; font-size: .8rem; }
+.statement-ai-check label { display: grid; gap: .4rem; }
+.statement-ai-check select { width: 100%; min-width: 0; max-width: 100%; }
+.statement-ai-check blockquote { margin: .8rem 0; padding: .65rem .9rem; border-left: 3px solid #7da68c; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
+.statement-ai-results { display: grid; gap: 1rem; margin-top: 1rem; }
+.statement-ai-results article { background: #fff; padding: 1rem; border: 1px solid #dce5df; border-radius: 8px; overflow-wrap: anywhere; }
+.statement-ai-results h4 { margin: 0 0 .5rem; font-size: 1rem; }
+.statement-ai-results p { line-height: 1.6; }
+.statement-ai-results details { margin: .75rem 0; }
+.statement-ai-difference { font-weight: 600; color: #214f39; }
+@media (max-width: 600px) { .statement-ai-check { padding: .8rem; } .statement-ai-results article { padding: .8rem; } }

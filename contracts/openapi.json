@@ -937,6 +937,530 @@
         "title": "CandidateWarning",
         "type": "object"
       },
+      "CheckAllocation": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_id": {
+            "format": "uuid",
+            "title": "Approval Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "statement_id": {
+            "format": "uuid",
+            "title": "Statement Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "reserved",
+              "settled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unit_price": {
+            "title": "Unit Price",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "statement_id",
+          "approval_id",
+          "quantity",
+          "unit_price",
+          "status",
+          "version"
+        ],
+        "title": "CheckAllocation",
+        "type": "object"
+      },
+      "CheckApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "available_quantity": {
+            "title": "Available Quantity",
+            "type": "string"
+          },
+          "feedback_id": {
+            "format": "uuid",
+            "title": "Feedback Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "reserved_quantity": {
+            "title": "Reserved Quantity",
+            "type": "string"
+          },
+          "sent_id": {
+            "format": "uuid",
+            "title": "Sent Id",
+            "type": "string"
+          },
+          "settled_quantity": {
+            "title": "Settled Quantity",
+            "type": "string"
+          },
+          "statement_id": {
+            "format": "uuid",
+            "title": "Statement Id",
+            "type": "string"
+          },
+          "target_end": {
+            "title": "Target End",
+            "type": "string"
+          },
+          "target_start": {
+            "title": "Target Start",
+            "type": "string"
+          },
+          "unit_price": {
+            "title": "Unit Price",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "statement_id",
+          "quantity",
+          "version",
+          "unit_price",
+          "target_start",
+          "target_end",
+          "reserved_quantity",
+          "settled_quantity",
+          "available_quantity",
+          "sent_id",
+          "feedback_id"
+        ],
+        "title": "CheckApproval",
+        "type": "object"
+      },
+      "CheckCalculation": {
+        "additionalProperties": false,
+        "properties": {
+          "priced_subtotal": {
+            "title": "Priced Subtotal",
+            "type": "string"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Base"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "priced_subtotal",
+          "tax_base",
+          "tax_amount",
+          "total",
+          "warnings"
+        ],
+        "title": "CheckCalculation",
+        "type": "object"
+      },
+      "CheckFeedback": {
+        "additionalProperties": false,
+        "properties": {
+          "has_attachment": {
+            "title": "Has Attachment",
+            "type": "boolean"
+          },
+          "has_text": {
+            "title": "Has Text",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "occurred_on": {
+            "title": "Occurred On",
+            "type": "string"
+          },
+          "statement_id": {
+            "format": "uuid",
+            "title": "Statement Id",
+            "type": "string"
+          },
+          "statement_version": {
+            "title": "Statement Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "statement_id",
+          "statement_version",
+          "occurred_on",
+          "note",
+          "has_attachment",
+          "has_text"
+        ],
+        "title": "CheckFeedback",
+        "type": "object"
+      },
+      "CheckFeedbackPage": {
+        "additionalProperties": false,
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CheckFeedback"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "feedback_choices",
+            "title": "Kind",
+            "type": "string"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "statement_id": {
+            "format": "uuid",
+            "title": "Statement Id",
+            "type": "string"
+          },
+          "statement_version": {
+            "title": "Statement Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "statement_id",
+          "statement_version",
+          "items",
+          "next_cursor",
+          "complete"
+        ],
+        "title": "CheckFeedbackPage",
+        "type": "object"
+      },
+      "CheckLine": {
+        "additionalProperties": false,
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/CheckAllocation"
+            },
+            "title": "Allocations",
+            "type": "array"
+          },
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/CheckApproval"
+            },
+            "title": "Approvals",
+            "type": "array"
+          },
+          "can_review": {
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "draft_quantity": {
+            "title": "Draft Quantity",
+            "type": "string"
+          },
+          "external_document_number": {
+            "title": "External Document Number",
+            "type": "string"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/CheckReview"
+            },
+            "title": "Reviews",
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/StatementSource"
+          },
+          "source_ref": {
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "included",
+              "deferred",
+              "source_void",
+              "released"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "transfers": {
+            "items": {
+              "$ref": "#/components/schemas/CheckTransfer"
+            },
+            "title": "Transfers",
+            "type": "array"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          }
+        },
+        "required": [
+          "source_ref",
+          "source",
+          "draft_quantity",
+          "unit_price",
+          "status",
+          "external_document_number",
+          "approvals",
+          "reviews",
+          "allocations",
+          "transfers",
+          "can_review"
+        ],
+        "title": "CheckLine",
+        "type": "object"
+      },
+      "CheckReview": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "remaining_quantity": {
+            "title": "Remaining Quantity",
+            "type": "string"
+          },
+          "statement_id": {
+            "format": "uuid",
+            "title": "Statement Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "statement_id",
+          "quantity",
+          "version",
+          "remaining_quantity"
+        ],
+        "title": "CheckReview",
+        "type": "object"
+      },
+      "CheckStatement": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "enum": [
+              "CNY",
+              "USD"
+            ],
+            "title": "Currency",
+            "type": "string"
+          },
+          "customer_id": {
+            "format": "uuid",
+            "title": "Customer Id",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "period_end": {
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "title": "Period Start",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "confirmed",
+              "void",
+              "abandoned"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "customer_id",
+          "customer_name",
+          "period_start",
+          "period_end",
+          "currency",
+          "status",
+          "version"
+        ],
+        "title": "CheckStatement",
+        "type": "object"
+      },
+      "CheckTransfer": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "review_id": {
+            "format": "uuid",
+            "title": "Review Id",
+            "type": "string"
+          },
+          "statement_id": {
+            "format": "uuid",
+            "title": "Statement Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "claimed",
+              "approved"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "statement_id",
+          "review_id",
+          "approval_id",
+          "quantity",
+          "status",
+          "version"
+        ],
+        "title": "CheckTransfer",
+        "type": "object"
+      },
       "ClaimReviewInput": {
         "additionalProperties": false,
         "properties": {
@@ -9637,6 +10161,345 @@
           "overlapping_statements"
         ],
         "title": "StatementCandidatePage",
+        "type": "object"
+      },
+      "StatementCheckContext": {
+        "additionalProperties": false,
+        "properties": {
+          "calculation": {
+            "$ref": "#/components/schemas/CheckCalculation"
+          },
+          "context_digest": {
+            "title": "Context Digest",
+            "type": "string"
+          },
+          "feedback": {
+            "$ref": "#/components/schemas/CheckFeedback"
+          },
+          "feedback_current": {
+            "title": "Feedback Current",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "context",
+            "title": "Kind",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CheckLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "read_at": {
+            "title": "Read At",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "statement-check-context-v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "statement": {
+            "$ref": "#/components/schemas/CheckStatement"
+          }
+        },
+        "required": [
+          "kind",
+          "schema_version",
+          "statement",
+          "feedback",
+          "feedback_current",
+          "lines",
+          "calculation",
+          "limitations",
+          "context_digest",
+          "read_at"
+        ],
+        "title": "StatementCheckContext",
+        "type": "object"
+      },
+      "StatementCheckFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "can_review": {
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "comparison_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparison Quantity"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          },
+          "kind": {
+            "enum": [
+              "quantity_difference",
+              "next_period",
+              "unit_mismatch",
+              "needs_confirmation",
+              "no_issue"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "quantity_scope": {
+            "enum": [
+              "this_delivery",
+              "cumulative",
+              "unknown"
+            ],
+            "title": "Quantity Scope",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "reported_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Quantity"
+          },
+          "reported_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Unit"
+          },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ref"
+          },
+          "validation": {
+            "enum": [
+              "supported",
+              "needs_confirmation"
+            ],
+            "title": "Validation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_ref",
+          "kind",
+          "quote",
+          "reported_quantity",
+          "reported_unit",
+          "quantity_scope",
+          "reason",
+          "question",
+          "comparison_quantity",
+          "difference",
+          "validation",
+          "can_review"
+        ],
+        "title": "StatementCheckFinding",
+        "type": "object"
+      },
+      "StatementCheckInput": {
+        "additionalProperties": false,
+        "properties": {
+          "context_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Context Digest",
+            "type": "string"
+          },
+          "feedback_id": {
+            "format": "uuid",
+            "title": "Feedback Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feedback_id",
+          "context_digest"
+        ],
+        "title": "StatementCheckInput",
+        "type": "object"
+      },
+      "StatementCheckResult": {
+        "additionalProperties": false,
+        "properties": {
+          "context_digest": {
+            "title": "Context Digest",
+            "type": "string"
+          },
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "integer"
+          },
+          "feedback_id": {
+            "format": "uuid",
+            "title": "Feedback Id",
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/StatementCheckFinding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "requested_model": {
+            "title": "Requested Model",
+            "type": "string"
+          },
+          "response_model": {
+            "title": "Response Model",
+            "type": "string"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "statement_id": {
+            "format": "uuid",
+            "title": "Statement Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "stale"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "uncovered_source_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Uncovered Source Refs",
+            "type": "array"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/StatementCheckUsage"
+          }
+        },
+        "required": [
+          "status",
+          "statement_id",
+          "feedback_id",
+          "context_digest",
+          "findings",
+          "uncovered_source_refs",
+          "provider",
+          "requested_model",
+          "response_model",
+          "elapsed_ms",
+          "usage",
+          "run_id",
+          "limitations"
+        ],
+        "title": "StatementCheckResult",
+        "type": "object"
+      },
+      "StatementCheckUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "completion_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Tokens"
+          },
+          "prompt_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Tokens"
+          },
+          "total_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tokens"
+          }
+        },
+        "required": [
+          "prompt_tokens",
+          "completion_tokens",
+          "total_tokens"
+        ],
+        "title": "StatementCheckUsage",
         "type": "object"
       },
       "StatementCorrection": {
@@ -25034,6 +25897,130 @@
         ]
       }
     },
+    "/api/v1/statements/{statement_id}/ai-check": {
+      "post": {
+        "operationId": "checkStatementReply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "statement_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Statement Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementCheckInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementCheckResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Check Reply",
+        "tags": [
+          "Statement assistance"
+        ]
+      }
+    },
     "/api/v1/statements/{statement_id}/approve": {
       "post": {
         "operationId": "approveStatementQuantity",
@@ -25165,6 +26152,174 @@
         "summary": "Approve",
         "tags": [
           "Statement lifecycle"
+        ]
+      }
+    },
+    "/api/v1/statements/{statement_id}/check-context": {
+      "get": {
+        "operationId": "getStatementCheckContext",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "statement_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Statement Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "feedback_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Feedback Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CheckFeedbackPage"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StatementCheckContext"
+                    }
+                  ],
+                  "title": "Response Getstatementcheckcontext"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Check Context",
+        "tags": [
+          "Statement assistance"
         ]
       }
     },

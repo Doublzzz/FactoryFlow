@@ -1,5 +1,18 @@
 # Verification scope / 验证范围
 
+
+## Portable, intake and text-check development evidence — 2026-11-17
+
+These results belong to the matching development implementation in isolated synthetic environments, not a newly executed full run of this checkout or acceptance of a public binary:
+
+- Portable build: 125 focused/architecture tests passed, 1 conditional PostgreSQL-input test skipped. Actual bundled Python, PostgreSQL and OCR passed blank setup, order/delivery/formal Excel, restart and independent restore from a new path containing Chinese characters/spaces. Seven MCP queries and restore/reconfiguration passed; 44 business-table digests were unchanged during reads, excluding normal sessions/login audit. Restricted-PATH checks passed on the prepared machine; second physical-machine acceptance remains pending.
+- Original intake: 172 MCP tests passed. Actual HTTP/stdio, local OCR and original-byte download passed. WorkBuddy and Doubao desktop attachments returned pending candidates. WorkBuddy's WeChat mini-program and Doubao phone-to-computer Work task both submitted the same synthetic PDF; byte-identical download and tool receipts confirmed reuse of the same source/recognition records. Formal orders remained zero. Recognition can include unwanted page text, so human comparison is required. Later packaging/launcher checks passed 74 tests with 1 conditional skip.
+- Text checks: a broader backend/architecture run passed 1,356 tests with 1 skip before the final punctuation correction; final focused coverage passed 97, and the then-current MCP suite passed 126. Contract drift, frontend typecheck/build and translation checks passed. FF, Doubao Work and WorkBuddy actually read the same selected-reply digest. Model/client answers included mistakes and were corrected; access and shared facts do not establish reliable automatic business judgment. Queries left 44 business tables unchanged except normal session/login audit; later human actions changed only the expected records through existing forms.
+
+The page's selected text and related facts are sent to its configured provider only when the person requests a check. Attachments are not read. Reply selection, quoted evidence, versions, units and payment uncertainty remain human review boundaries. The two external clients do not inherit the page's structured-output and citation validation. No new schema or ledger command is introduced by these additions.
+
+本节是匹配开发实现的有界证据，不冒称本仓库本轮全量重跑。手机两条路线同文件去重、三端同事实与人工承接分别核验；真实工厂材料、第二台物理机、新便携公开包、Windows 10 实机和实体打印仍待验收。旧 preview.3 二进制保持，以下旧版本记录不覆盖这些新能力。
+
 ## MCP source update / MCP 源码更新 — 2026-11-09
 
 The matching development implementation passed **112 MCP tests** and **14 targeted real PostgreSQL tests** after the final query corrections. Its broader backend run completed **1,280 passed / 1 skipped** before the last Unicode SQL correction; the 14-test targeted rerun covers that correction. These development results are not relabeled as a full run of this public checkout. The source workflow now separately installs and tests the optional MCP package; current repository CI is shown in Actions.

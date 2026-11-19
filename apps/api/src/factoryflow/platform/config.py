@@ -13,8 +13,20 @@ class Settings:
     ocr_engine: str = "windows"
     ocr_python: Path | None = field(default=None, repr=False)
     archive_root: Path | None = field(default=None, repr=False)
+    statement_ai_key_file: Path | None = field(default=None, repr=False)
+    statement_ai_evidence_root: Path | None = field(default=None, repr=False)
+    statement_ai_model: str = "deepseek-flash"
 
     def __post_init__(self):
+        if (
+            any(
+                path is not None and (not isinstance(path, Path) or not path.is_absolute())
+                for path in (self.statement_ai_key_file, self.statement_ai_evidence_root)
+            )
+            or (self.statement_ai_key_file is None) != (self.statement_ai_evidence_root is None)
+            or self.statement_ai_model != "deepseek-flash"
+        ):
+            raise ValueError("STATEMENT_AI_CONFIGURATION_INVALID")
         if self.archive_root is not None and (
             not isinstance(self.archive_root, Path) or not self.archive_root.is_absolute()
         ):
@@ -33,6 +45,9 @@ class Settings:
     @classmethod
     def load(cls, path: Path):
         value = json.loads(path.read_text(encoding="utf-8"))
+        for field_name in ("statement_ai_key_file", "statement_ai_evidence_root"):
+            if field_name in value and not isinstance(value[field_name], str):
+                raise ValueError("STATEMENT_AI_CONFIGURATION_INVALID")
         if "archive_root" in value and not isinstance(value["archive_root"], str):
             raise ValueError("ARCHIVE_CONFIGURATION_INVALID")
         if "ocr_python" in value and not isinstance(value["ocr_python"], str):
@@ -46,4 +61,9 @@ class Settings:
             value.get("ocr_engine", "windows"),
             Path(value["ocr_python"]) if isinstance(value.get("ocr_python"), str) else None,
             Path(value["archive_root"]) if isinstance(value.get("archive_root"), str) else None,
+            Path(value["statement_ai_key_file"]) if "statement_ai_key_file" in value else None,
+            Path(value["statement_ai_evidence_root"])
+            if "statement_ai_evidence_root" in value
+            else None,
+            value.get("statement_ai_model", "deepseek-flash"),
         )

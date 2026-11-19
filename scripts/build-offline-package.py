@@ -40,6 +40,26 @@ def tree(source, destination):
 
 
 def prepare_postgres(source, target):
+    marker = source / "path-encoding.json"
+    if marker.is_file():
+        # Reuse an already transformed runtime without applying a second PE transformation.
+        declaration = json.loads(marker.read_text(encoding="utf-8"))
+        if (
+            declaration.get("kind") != "factoryflow-postgresql-utf8-v1"
+            or declaration.get("encoding") != "utf-8"
+        ):
+            raise ValueError("PostgreSQL runtime encoding declaration invalid")
+        executables = {p.name: p for p in (source / "bin").glob("*.exe")}
+        if set(executables) != set(declaration["executables"]):
+            raise ValueError("PostgreSQL executable inventory differs")
+        for name, path in executables.items():
+            if digest(path) != declaration["executables"][name]["sha256"]:
+                raise ValueError("PostgreSQL prepared runtime checksum differs")
+        target.mkdir(parents=True)
+        for name in ("bin", "lib", "share"):
+            tree(source / name, target / name)
+        shutil.copy2(marker, target / marker.name)
+        return declaration
     spec = importlib.util.spec_from_file_location(
         "postgres_utf8_build", Path(__file__).with_name("prepare-postgres-utf8.py")
     )
@@ -150,7 +170,11 @@ def build(
     notices_directory,
     postgres_root=None,
     web_directory=None,
+    mcp_base=None,
+    mcp_site=None,
 ):
+    if (mcp_base is None) != (mcp_site is None):
+        raise ValueError("MCP base and site must be supplied together")
     output = output.resolve()
     archive = output.parent / (output.name + ".zip")
     receipt_path = output.parent / (output.name + "-build.json")
@@ -175,6 +199,11 @@ def build(
         web,
         notices_directory,
         *(pg / name for name in ("bin", "lib", "share")),
+        *(
+            (mcp_base, mcp_base / "Lib", mcp_site, ROOT / "apps/mcp/src/factoryflow_mcp")
+            if mcp_base
+            else ()
+        ),
     )
     for path in required_directories:
         if not path.is_dir():
@@ -203,6 +232,20 @@ def build(
         notices_directory / "inventory.json",
         *(pg / name for name in pg_licenses),
         *((vc_redist,) if vc_redist else ()),
+        *(
+            (
+                mcp_base / "python.exe",
+                ROOT / "apps/mcp/pyproject.toml",
+                ROOT / "scripts/portable-ai.py",
+                ROOT / "scripts/portable-ai.html",
+                ROOT / "scripts/launch-mcp.py",
+                ROOT / "scripts/receive-order-original.cmd",
+                ROOT / "docs/PORTABLE-AI-GUIDE.txt",
+                ROOT / "docs/PORTABLE-AI-GUIDE-en.txt",
+            )
+            if mcp_base
+            else ()
+        ),
     )
     for path in required_files:
         if not path.is_file():
@@ -212,6 +255,11 @@ def build(
     with (ROOT / "pyproject.toml").open("rb") as stream:
         requirements = tomllib.load(stream)["project"]["dependencies"]
     primary, primary_files = dependency_files(primary_site, requirements)
+    mcp_dependencies, mcp_files = {}, []
+    if mcp_base:
+        with (ROOT / "apps/mcp/pyproject.toml").open("rb") as stream:
+            mcp_requirements = tomllib.load(stream)["project"]["dependencies"]
+        mcp_dependencies, mcp_files = dependency_files(mcp_site, mcp_requirements)
     ocr, ocr_files = dependency_files(
         ocr_site,
         ["rapidocr==3.9.2", "onnxruntime==1.30.0", "pillow==12.1.1"],
@@ -222,9 +270,16 @@ def build(
         if ocr[OCR_VIDEO_PLUGIN["distribution"]] != OCR_VIDEO_PLUGIN["version"]:
             raise ValueError("OpenCV video omission requires the reviewed package version")
         plugin = ocr_site / OCR_VIDEO_PLUGIN["path"]
-        if not plugin.is_file() or digest(plugin) != OCR_VIDEO_PLUGIN["sha256"]:
+        listed = any(relative.as_posix() == OCR_VIDEO_PLUGIN["path"] for _, relative in ocr_files)
+        if plugin.is_file() and digest(plugin) != OCR_VIDEO_PLUGIN["sha256"]:
             raise ValueError("OpenCV video plugin differs from the reviewed bytes")
-        omissions.append(OCR_VIDEO_PLUGIN.copy())
+        if not plugin.is_file() and listed:
+            raise ValueError("OpenCV video plugin is missing from its inventory")
+        omissions.append(
+            OCR_VIDEO_PLUGIN.copy() | {"input_already_omitted": not plugin.is_file()}
+            if not plugin.is_file()
+            else OCR_VIDEO_PLUGIN.copy()
+        )
     output.mkdir(parents=True)
     app = output / "app"
     app.mkdir()
@@ -245,6 +300,24 @@ def build(
     shutil.copy2(ROOT / "LICENSE", app / "LICENSE")
     shutil.copy2(ROOT / "LICENSE", output / "LICENSE")
     tree(notices_directory, app / "third-party")
+    if mcp_base:
+        python_runtime(mcp_base, app / "runtime/mcp")
+        copy_dependencies(mcp_files, app / "runtime/mcp/Lib/site-packages")
+        tree(
+            ROOT / "apps/mcp/src/factoryflow_mcp",
+            app / "runtime/mcp/Lib/site-packages/factoryflow_mcp",
+        )
+        mcp_notices = app / "third-party/mcp"
+        mcp_notices.mkdir()
+        (mcp_notices / "inventory.json").write_text(
+            json.dumps(mcp_dependencies, indent=2), encoding="utf-8"
+        )
+        (mcp_notices / "README.txt").write_text(
+            "MCP uses an isolated Python runtime. Package licenses and metadata are retained "
+            "under runtime/mcp/Lib/site-packages/*dist-info (licenses / LICENSE / METADATA). "
+            "Python's license is in runtime/mcp/LICENSE.txt. See inventory.json for versions.\n",
+            encoding="utf-8",
+        )
     (app / "third-party/postgresql").mkdir(exist_ok=True)
     for name in pg_licenses:
         shutil.copy2(pg / name, app / "third-party/postgresql" / name)
@@ -267,6 +340,11 @@ def build(
     shutil.copy2(ROOT / "scripts/install-offline.py", output / "install.py")
     shutil.copy2(ROOT / "docs/FACTORY-OFFLINE-GUIDE.txt", output / "使用说明.txt")
     shutil.copy2(ROOT / "docs/FACTORY-OFFLINE-GUIDE-en.txt", output / "Read me.txt")
+    if mcp_base:
+        for name in ("portable-ai.py", "portable-ai.html", "launch-mcp.py"):
+            shutil.copy2(ROOT / "scripts" / name, app / "scripts" / name)
+        shutil.copy2(ROOT / "docs/PORTABLE-AI-GUIDE.txt", output / "使用说明.txt")
+        shutil.copy2(ROOT / "docs/PORTABLE-AI-GUIDE-en.txt", output / "Read me.txt")
     if vc_redist:
         (output / "运行库").mkdir()
         shutil.copy2(vc_redist, output / "运行库/VC_redist.x64.exe")
@@ -286,18 +364,33 @@ def build(
         language = "en" if name.isascii() else "zh-CN"
         content = (
             "@echo off\r\nchcp 65001 >nul\r\nsetlocal\r\n"
-            '"%~dp0runtime\\python\\python.exe" -I -X utf8 '
+            + (
+                'for %%I in ("%~dp0..\\data") do set "FF_PORTABLE_DATA=%%~fI"\r\n'
+                if mcp_base
+                else ""
+            )
+            + '"%~dp0runtime\\python\\python.exe" -I -X utf8 '
             '"%~dp0scripts\\factory-local.py" '
             + action
             + " --language "
             + language
+            + (' --data-root "%FF_PORTABLE_DATA%"' if mcp_base else "")
             + "\r\npause\r\n"
         )
         (app / (name + ".cmd")).write_text(content, encoding="utf-8", newline="")
     for name, language in (("重设登录密码", "zh-CN"), ("Reset Login Password", "en")):
         content = (
-            '@echo off\r\nsetlocal\r\n"%~dp0runtime\\python\\pythonw.exe" -I -X utf8 '
-            '"%~dp0scripts\\recover-offline.py" --language ' + language + "\r\n"
+            "@echo off\r\nsetlocal\r\n"
+            + (
+                'for %%I in ("%~dp0..\\data") do set "FF_PORTABLE_DATA=%%~fI"\r\n'
+                if mcp_base
+                else ""
+            )
+            + '"%~dp0runtime\\python\\pythonw.exe" -I -X utf8 '
+            '"%~dp0scripts\\recover-offline.py" --language '
+            + language
+            + (' --data-root "%FF_PORTABLE_DATA%"' if mcp_base else "")
+            + "\r\n"
         )
         (app / (name + ".cmd")).write_text(content, encoding="utf-8", newline="")
     setup = (
@@ -316,6 +409,31 @@ def build(
         "pause\r\n"
     )
     (output / "Install.cmd").write_text(english_setup, encoding="utf-8", newline="")
+    if mcp_base:
+        # A portable bundle must never install over the user's existing default data/shortcuts.
+        (output / "安装.cmd").unlink()
+        (output / "Install.cmd").unlink()
+        (output / "install.py").unlink()
+        shutil.copy2(ROOT / "scripts/receive-order-original.cmd", output / "收订单原件.cmd")
+        entries = {
+            "启动 FF": ("launch-offline.py", "", True),
+            "Start FactoryFlow": ("launch-offline.py", "", True),
+            "配置 AI 与 MCP": ("portable-ai.py", "", True),
+            "Configure AI and MCP": ("portable-ai.py", "", True),
+            "停止 FF": ("factory-local.py", "stop", False),
+            "备份 FF": ("factory-local.py", "backup", False),
+            "恢复 FF 备份": ("factory-local.py", "restore", False),
+            "查看状态": ("factory-local.py", "status", False),
+        }
+        for name, (script, action, windowless) in entries.items():
+            executable = "pythonw.exe" if windowless else "python.exe"
+            entry = (
+                "@echo off\r\nchcp 65001 >nul\r\nsetlocal\r\n"
+                f'"%~dp0app\\runtime\\python\\{executable}" -I -B -X utf8 '
+                f'"%~dp0app\\scripts\\{script}" {action} --data-root "%~dp0data"\r\n'
+                + ("" if windowless else "pause\r\n")
+            )
+            (output / (name + ".cmd")).write_text(entry, encoding="utf-8", newline="")
     if vc_redist:
         (output / "Install Runtime.cmd").write_text(
             '@echo off\r\nchcp 65001 >nul\r\n"%~dp0运行库\\VC_redist.x64.exe"\r\npause\r\n',
@@ -337,6 +455,7 @@ def build(
         "postgresql_path_encoding": "utf-8",
         "dependencies": primary,
         "ocr_dependencies": ocr,
+        **({"mcp_dependencies": mcp_dependencies, "portable_data": "../data"} if mcp_base else {}),
         "omitted_optional_components": omissions,
         "files": files,
     }
@@ -355,6 +474,7 @@ def build(
         "bytes": archive.stat().st_size,
         "private_business_data": False,
         "network_required_on_target": False,
+        "optional_ai_requires_network": bool(mcp_base),
     }
     with receipt_path.open("x", encoding="utf-8") as stream:
         json.dump(receipt, stream, ensure_ascii=False, indent=2)
@@ -370,6 +490,8 @@ if __name__ == "__main__":
     parser.add_argument("--postgres-root", type=Path)
     parser.add_argument("--web-directory", type=Path)
     parser.add_argument("--notices-directory", type=Path, required=True)
+    parser.add_argument("--mcp-base", type=Path)
+    parser.add_argument("--mcp-site", type=Path)
     args = parser.parse_args()
     print(
         json.dumps(
@@ -381,6 +503,8 @@ if __name__ == "__main__":
                 postgres_root=args.postgres_root,
                 web_directory=args.web_directory,
                 notices_directory=args.notices_directory,
+                mcp_base=args.mcp_base,
+                mcp_site=args.mcp_site,
             ),
             ensure_ascii=False,
             indent=2,

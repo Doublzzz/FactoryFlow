@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError, message, type Schemas, type Statement, type StatementExport } from "../api";
 import "./statement-lifecycle.css";
 import { displayUnit } from "../units";
+import { StatementAICheck } from "./StatementAICheck";
 
 type Operation = "sent" | "feedback" | "approve" | "review" | "reserve" | "release" | "claim" | "defer" | "correctApproval" | "settle" | "correctSettlement";
 const names: Record<Operation, string> = { sent: "登记已发给客户", feedback: "记录客户回复", approve: "确认客户认可", review: "留待核对", reserve: "选入本期结算", release: "取消本期结算安排", claim: "继续处理待核对货物", defer: "改到以后结算", correctApproval: "更正客户认可", settle: "确认本期正式结算", correctSettlement: "更正正式结算" };
@@ -66,6 +67,15 @@ export function StatementLifecycle({ statement, exports, canWrite, disabled, onR
   const needsPreview = ["defer", "correctApproval", "settle", "correctSettlement"].includes(operation);
   const currentExports = exports.filter(item => item.current && item.status === "ready");
   const feedbacks = view?.evidence.filter(e => e.kind === "feedback") ?? [];
+  const hasManualDraft = Boolean(file || form.person || form.reason || form.exportId || form.sent || form.feedback || form.source || form.approval || form.allocation || form.review || form.quantity || form.price || form.evidence || form.fees || form.reconfirmation !== "unknown" || form.noDownstream || form.start !== statement.period_start || form.end !== statement.period_end);
+  function openAIReview(sourceRef: string, reason: string) {
+    if (locked || hasManualDraft || !draft || reason.length > 500 || !dLines.some(line => `${line.delivery_id}/${line.order_line_id}` === sourceRef)) return false;
+    setOperation("review"); change({ source: sourceRef, reason, quantity: "" });
+    setError("");
+    document.getElementById("lifecycle-command-heading")?.focus();
+    document.getElementById("lifecycle-command-heading")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    return true;
+  }
   const change = (patch: Partial<typeof form>) => { setForm(old => ({ ...old, ...patch })); setPreview(null); setNotice(""); };
   async function load() {
     const request = ++loadSequence.current;
@@ -143,7 +153,8 @@ export function StatementLifecycle({ statement, exports, canWrite, disabled, onR
     {uncertain && <p className="warning">{t("操作结果尚未确定，输入已锁定。")}<button disabled={busy} onClick={() => { if (retry.current) void execute(retry.current, true); }}>{t("按原内容重试")}</button></p>}
     {refreshRequired && <p className="warning">{t("最新版本尚未完整读取，暂停登记动作。")}<button type="button" className="secondary" disabled={busy || uncertain} onClick={() => { setBusy(true); setError(""); void onRefresh().then(() => load()).then(loaded => { if (loaded) { needsHeadRefresh.current = false; setRefreshRequired(false); setNotice(msg("最新版本已重新读取。")); } }).catch(f => setError(message(f))).finally(() => setBusy(false)); }}>{t("重新读取最新版本")}</button></p>}
     {busy && <p role="status" className="muted">{t("正在读取或登记…")}</p>}
-    {canWrite && <section className="lifecycle-command" aria-labelledby="lifecycle-command-heading"><h3 id="lifecycle-command-heading">{t("选择本次要做的事")}</h3>
+    {canWrite && <StatementAICheck statement={statement} feedbacks={feedbacks} disabled={locked} invalidate={disabled || uncertain || refreshRequired} hasManualDraft={hasManualDraft} onReview={openAIReview} />}
+    {canWrite && <section className="lifecycle-command" aria-labelledby="lifecycle-command-heading"><h3 id="lifecycle-command-heading" tabIndex={-1}>{t("选择本次要做的事")}</h3>
       <form onSubmit={event => { event.preventDefault(); void submit(needsPreview && !preview); }}>
         <fieldset disabled={locked}>
           <div className="lifecycle-operation-groups lifecycle-business-steps" role="group" aria-label={t("客户对账步骤")}>{commonOperations.filter(op => choices.includes(op)).map(op => <button key={op} type="button" aria-pressed={operation === op} onClick={() => { setOperation(op); setPreview(null); setError(""); }}><small>{t("第{0} 步", [(commonOperations.indexOf(op) + 1)])}</small>{t(names[op])}</button>)}</div>

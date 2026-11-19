@@ -1,6 +1,6 @@
 # Third-party materials / 第三方材料
 
-This inventory describes the source preview reviewed on 2026-10-23. FactoryFlow uses the [MIT License](LICENSE). Third-party licenses remain applicable independently; the project's MIT license does not replace them.
+The baseline inventory below describes the source preview reviewed on 2026-10-23; later optional-component notes identify additions separately. FactoryFlow uses the [MIT License](LICENSE). Third-party licenses remain applicable independently; the project's MIT license does not replace them.
 
 ## Included asset
 
@@ -40,6 +40,10 @@ The lockfiles also include transitive and development dependencies. This limited
 ## Optional MCP source integration — 2026-11-09
 
 The adapter has its own `apps/mcp/uv.lock`; it does not vendor dependency implementations or add them to the existing preview.3 Windows runtime. Direct-dependency license labels read from the installed package metadata are `mcp 2.3.0` (MIT) and `httpx 0.28.1` (BSD-3-Clause). Upstream sources: [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) and [HTTPX](https://github.com/encode/httpx). Preserve their full notices and transitive dependency terms when preparing any future redistributed runtime; this source update does not claim such a runtime audit.
+
+## Optional portable runtime source support — 2026-11-17
+
+The builder can now include the separately locked MCP runtime when both `--mcp-base` and `--mcp-site` are supplied. It retains dependency metadata/license files and writes a separate MCP dependency inventory; review the complete transitive closure and upstream terms for each concrete build. The source repository does not vendor that runtime. Existing preview.3 binaries remain unchanged, and the new portable binary is pending second-machine acceptance. See [distribution notes](docs/DISTRIBUTION.md).
 
 ## Separate Windows preview distribution
 
