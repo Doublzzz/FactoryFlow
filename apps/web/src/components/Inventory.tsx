@@ -5,7 +5,7 @@ import { quantityExceeds } from "../units";
 import { MaterialSelect } from "./MaterialSelect";
 import "./inventory.css";
 
-const kinds = { opening: "开账", receipt: "入库", count: "实盘调整", delivery: "送货扣减", skip: "送货未同步", delivery_void: "送货作废冲回", receipt_void: "入库作废冲回", purchase_receipt: "采购收料", purchase_receipt_void: "收料作废冲回", material_issue: "领用", material_return: "退料", production_receipt: "生产完工入库", production_receipt_void: "完工作废冲回" };
+const kinds = { opening: "开账", receipt: "入库", count: "实盘调整", delivery: "送货扣减", skip: "送货未同步", delivery_void: "送货作废冲回", receipt_void: "入库作废冲回", purchase_receipt: "采购收料", purchase_receipt_void: "收料作废冲回", material_issue: "领用", material_return: "退料", production_receipt: "生产完工入库", production_receipt_void: "完工作废冲回", customer_return: "客户退货回库", customer_return_void: "退货回库冲回" };
 type Entry = InventoryEntry | RawInventoryEntry;
 type StockDetail = Omit<InventoryDetail, "entries"> & { entries: Entry[] };
 type Mode = "open" | "receipt" | "count" | "void" | "issue" | "return";

@@ -83,6 +83,7 @@ def main():
         [
             sys.executable,
             "-I",
+            "-B",
             "-X",
             "utf8",
             str(factory.SCRIPT),

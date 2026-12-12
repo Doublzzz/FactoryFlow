@@ -1,20 +1,23 @@
 import { msg, t, type UiMessage } from "../i18n";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, message, type Customer, type Extraction, type SourceSummary } from "../api";
+import { ChatOrderSettingsPanel } from "./ChatOrderSettingsPanel";
 import { FileDrop } from "./FileDrop";
 import { OrderEntry } from "./OrderEntry";
 import { extractionFailure } from "./SourceReview";
 
 type UploadAttempt = { file: File; uploadKey: string; extractKey: string; sourceId?: string; runId?: string; completed?: boolean; error?: UiMessage };
 
-export function Sources({ canWrite, customers, onCustomer, onManual, onOrder, onGuardChange }: {
-  canWrite: boolean; customers: Customer[]; onCustomer: (customer: Customer) => void;
+export function Sources({ isAdmin, canWrite, customers, onCustomer, onManual, onOrder, onGuardChange }: {
+  isAdmin: boolean; canWrite: boolean; customers: Customer[]; onCustomer: (customer: Customer) => void;
   onManual: () => void; onOrder: (id: string) => void; onGuardChange: (value: boolean) => void;
 }) {
   const [items, setItems] = useState<SourceSummary[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [files, setFiles] = useState<File[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [connectionBusy, setConnectionBusy] = useState(false);
+  const [uploadBusy, setBusy] = useState(false);
+  const busy = uploadBusy || connectionBusy;
   const [error, setError] = useState<UiMessage>("");
   const [notice, setNotice] = useState<UiMessage>("");
   const [review, setReview] = useState<Extraction | null>(null);
@@ -44,6 +47,9 @@ export function Sources({ canWrite, customers, onCustomer, onManual, onOrder, on
     event.preventDefault(); if (!files.length || busy) return;
     if (!attempts.current.length) attempts.current = files.map(file => ({ file, uploadKey: crypto.randomUUID(), extractKey: crypto.randomUUID() }));
     setBusy(true); setError(""); setNotice(""); setLastOrder(null);
+    const single = attempts.current.length === 1;
+    let pending: Extraction | null = null;
+    let recorded: string | null = null;
     try {
       for (const [index, attempt] of attempts.current.entries()) {
         if (attempt.completed) continue;
@@ -52,10 +58,13 @@ export function Sources({ canWrite, customers, onCustomer, onManual, onOrder, on
         try {
           if (!attempt.sourceId) attempt.sourceId = (await api.upload(attempt.file, attempt.uploadKey)).source_id;
           const source = await api.source(attempt.sourceId);
-          if (!source.order_id) {
+          if (source.order_id) {
+            if (single) recorded = source.order_id;
+          } else {
             attempt.runId ??= source.extraction_id ?? (await api.extract(attempt.sourceId, attempt.extractKey)).extraction_id;
             const detail = await api.extraction(attempt.runId);
             if (detail.status === "failed") attempt.error = extractionFailure(detail.error_code);
+            else if (single) pending = detail;
           }
           attempt.completed = true;
         } catch (failure) {
@@ -63,14 +72,20 @@ export function Sources({ canWrite, customers, onCustomer, onManual, onOrder, on
           if (failure instanceof ApiError && failure.status === 401) break;
         } finally { setBatch(attempts.current.map(item => ({ ...item }))); }
       }
-      await load();
       if (attempts.current.every(attempt => attempt.completed)) {
         const failures = attempts.current.filter(attempt => attempt.error);
-        setNotice(failures.length
-          ? msg("已完成{0}份，{1}份识别失败，请查看原因。", [attempts.current.length - failures.length, failures.length])
-          : msg("已就绪{0}份原件；已有记录已复用，请从列表继续。", [attempts.current.length]));
+        if (pending) setReview(pending);
+        else if (recorded) {
+          setLastOrder(recorded);
+          setNotice(msg("这份原件已有订单，无需重复录入。"));
+        } else {
+          setNotice(failures.length
+            ? msg("已完成{0}份，{1}份识别失败，请查看原因。", [attempts.current.length - failures.length, failures.length])
+            : msg("已处理{0}份原件，请从列表逐份核对。", [attempts.current.length]));
+        }
         setFiles([]); setBatch(failures); attempts.current = [];
       }
+      await load();
     } catch (failure) { setError(message(failure)); }
     finally { setBusy(false); setProgress(""); }
   }
@@ -97,5 +112,5 @@ export function Sources({ canWrite, customers, onCustomer, onManual, onOrder, on
     {batch.some(item => item.error) && <ul className="batch-errors">{batch.filter(item => item.error).map(item => <li key={item.uploadKey} role="alert"><strong>{item.file.name}</strong>：{t(item.error!)}</li>)}</ul>}
     {error && <p role="alert" className="error">{t(error)}</p>}{retry.current && <button className="secondary" onClick={() => void resume()} disabled={busy}>{t("重试本次识别")}</button>}
     <section className="form-section work-panel"><div className="row-between work-panel-heading"><h2>{t("订单原件")}</h2><button className="text-button" disabled={busy} onClick={() => void load().catch(failure => setError(message(failure)))}>{t("刷新列表")}</button></div>{!items.length ? <p className="muted">{t("上传过的订单原件会列在这里，随时可以下载核对。")}</p> : <ul className="source-list">{items.map(item => <li key={item.source_id}><div><strong>{item.filename}</strong><p className="muted">{item.order_id ? t("已生成订单") : item.extraction_status === "failed" ? t("识别失败") : item.extraction_id ? t("待确认订单") : t("等待识别")}</p></div><div className="actions"><a href={"/api/v1/sources/" + item.source_id + "/download"}>{t("下载")}</a>{(canWrite || item.order_id) && <button className="secondary" disabled={busy} onClick={() => void open(item)}>{item.order_id ? t("打开订单") : item.extraction_status === "failed" ? t("查看原因 / 手工填写") : item.extraction_id ? t("核对并保存") : t("开始识别")}</button>}{canWrite && item.extraction_id && !item.order_id && <button className="text-button" disabled={busy} onClick={() => void open(item, true)}>{t("重新识别")}</button>}</div></li>)}</ul>}{cursor && <button className="secondary" disabled={busy} onClick={() => void load(cursor).catch(failure => setError(message(failure)))}>{t("加载更多")}</button>}</section>
-  </section>;
+  {isAdmin && <ChatOrderSettingsPanel disabled={uploadBusy} onGuardChange={setConnectionBusy} />}</section>;
 }

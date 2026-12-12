@@ -303,7 +303,7 @@ def test_expired_session_has_one_relogin_and_no_infinite_retry():
         {"limit": 101},
         {"limit": True},
         {"customer_id": "../inventory"},
-        {"cursor": "x" * 201},
+        {"cursor": "x" * 601},
     ],
 )
 def test_invalid_arguments_do_not_make_http_requests(kwargs):

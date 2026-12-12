@@ -10,6 +10,7 @@ from alembic import command as alembic_command
 from alembic.config import Config
 from conftest import API, ROOT, SYNTHETIC_PASSWORD
 from factoryflow.bootstrap import build_services, create_app
+from factoryflow.modules.fulfillment.application.settlement import SettlementDeliveries
 from factoryflow.modules.statements.adapters.repository import StatementRepository
 from factoryflow.platform import database
 from factoryflow.platform.backup import restore_backup, validate_backup
@@ -68,6 +69,8 @@ def test_0014_backup_rollback_upgrade_keep_old_cny_snapshots_and_replay(pg, tmp_
             with monkeypatch.context() as patch:
                 patch.setattr(database, "REVISION", "0014_finished_goods_inventory")
                 patch.setattr(StatementRepository, "get", old_projection)
+                # 0014 has no customer returns. Keep that historical fixture local to the seed.
+                patch.setattr(SettlementDeliveries, "returned", lambda self, actor, keys: {})
                 api.login("synthetic")
                 statement, source, sent, feedback = setup_statement(fixture)
                 approval = approve(fixture, statement, source, sent, feedback, "100")

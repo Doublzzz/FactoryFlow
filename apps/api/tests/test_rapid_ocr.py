@@ -17,6 +17,40 @@ from factoryflow.platform.config import Settings
 from PIL import Image
 
 
+def test_sparse_short_flips_need_consistent_upright_labels():
+    long = SimpleNamespace(shape=(20, 100, 3))
+    short = SimpleNamespace(shape=(20, 33, 3))
+    labels = [("0", 0.997)] * 23
+    crops = [long] * len(labels) + [short, short]
+    predicted = labels + [("180", 0.93), ("180", 0.91)]
+    assert rapid.upright_outliers(crops, predicted, 0.9) == [23, 24]
+    assert rapid.upright_outliers(crops, labels + [("0", 0.95), ("180", 0.70)], 0.9) == []
+    # A missing result or a small header crop cannot establish a page direction.
+    assert rapid.upright_outliers(crops, labels, 0.9) == []
+    assert rapid.upright_outliers(crops[-8:], predicted[-8:], 0.9) == []
+    assert rapid.upright_outliers([short] * len(crops), predicted, 0.9) == []
+
+
+@pytest.mark.parametrize("orientation", ["mixed", "upside_down", "strong", "wide", "many"])
+def test_retain_rotation_for_mixed_or_confident_pages(orientation):
+    long = SimpleNamespace(shape=(20, 100, 3))
+    short = SimpleNamespace(shape=(20, 33, 3))
+    crops = [long] * 24 + [short]
+    predicted = [("0", 0.99)] * 24 + [("180", 0.93)]
+    if orientation == "mixed":
+        predicted[1] = ("180", 0.93)
+    elif orientation == "upside_down":
+        predicted = [("180", 0.94)] * len(crops)
+    elif orientation == "strong":
+        predicted[-1] = ("180", 0.999)
+    elif orientation == "wide":
+        crops[-1] = long
+    else:
+        crops.extend([short, short])
+        predicted.extend([("180", 0.94)] * 2)
+    assert rapid.upright_outliers(crops, predicted, 0.9) == []
+
+
 def synthetic_output():
     return SimpleNamespace(
         boxes=[[[1, 2], [50, 2], [50, 20], [1, 20]]],
@@ -173,6 +207,7 @@ def test_rapid_render_grid_trace_without_windows_supplements(monkeypatch, tmp_pa
 )
 def test_page_ipc_validation(monkeypatch, tmp_path, value, code):
     def stub(command, **kwargs):
+        assert command[1:3] == ["-I", "-B"]
         Path(command[-1]).write_text(json.dumps(value))
         return SimpleNamespace(returncode=0)
 
@@ -283,7 +318,8 @@ def test_verified_models_explicit_cpu_enum_contract_and_trace_metadata(monkeypat
 )
 def test_outer_result_shape_and_size(monkeypatch, tmp_path, raw):
     def stub(command, timeout):
-        (Path(command[3]) / "result.json").write_bytes(raw)
+        assert command[1:3] == ["-B", "-m"]
+        (Path(command[-2]) / "result.json").write_bytes(raw)
         return 0
 
     monkeypatch.setattr(ocr, "run_owned", stub)

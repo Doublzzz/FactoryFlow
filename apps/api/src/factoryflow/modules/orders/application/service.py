@@ -1,14 +1,24 @@
 """Owns the single transaction for confirmation, revision and reversible soft deletion."""
 
+import hashlib
+import json
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID, uuid7
 
 from factoryflow.kernel.contracts import Actor, BusinessError, CommandJournal
+from factoryflow.kernel.quantity import confirm_quantity
 from factoryflow.modules.customers.public import CustomerAccess
 from factoryflow.modules.documents.public import Documents
 from factoryflow.modules.materials.public import MaterialCatalog, change_record
-from factoryflow.modules.orders.domain.order import ConfirmedOrder, prepare_order, required_text
+from factoryflow.modules.orders.domain.order import (
+    ConfirmedOrder,
+    optional_date,
+    prepare_order,
+    required_text,
+)
 
 
 class OrderRepository(Protocol):
@@ -44,6 +54,7 @@ class OrderWork:
     documents: Documents
     journal: CommandJournal
     materials: MaterialCatalog | None = None
+    chat: object | None = None
 
 
 def evidence_content(order: ConfirmedOrder) -> dict:
@@ -54,6 +65,8 @@ def evidence_content(order: ConfirmedOrder) -> dict:
         "lines": [
             {
                 "line_number": index,
+                # Undated orders retain the pre-0019 evidence and idempotency fingerprint.
+                **({"due_date": line.due_date.isoformat()} if line.due_date else {}),
                 "description": line.description,
                 "source_quantity_text": line.quantity.source_text,
                 "canonical_quantity": line.quantity.canonical,
@@ -113,26 +126,36 @@ class OrderService:
             prior = work.journal.claim(actor, "order.confirm", key, command_payload)
             if prior is not None:
                 return prior
-            work.customers.require(actor, order.customer_id)
-            selected = self.select_materials(work, actor, order.customer_id, content, payload)
-            order_id = uuid7()
-            revision = work.documents.confirm(
-                actor,
-                order_id,
-                order.customer_id,
-                content,
-                extraction_id=UUID(str(extraction_id)) if extraction_id else None,
-            )
-            work.orders.insert(actor, order_id, revision, order)
-            if selected:
-                work.orders.set_material_choices(actor, UUID(revision["revision_id"]), selected)
-            work.orders.event(actor, order_id, "confirm", 1, UUID(revision["revision_id"]), None)
-            result = {"order_id": str(order_id), "version": 1, "status": "active", **revision}
-            if selected:
-                result["material_links"] = selected
-            work.journal.audit(actor, "order.confirm", order_id)
+            result = self._confirm_in_work(work, actor, payload, order=order)
             work.journal.finish(actor, "order.confirm", key, result)
             return result
+
+    @staticmethod
+    def _confirm_in_work(work, actor, payload, *, order=None, mobile_confirmation=None):
+        """The common business write, inside the caller's already-owned transaction."""
+        order = order or prepare_order(payload)
+        content = evidence_content(order)
+        selected = OrderService.select_materials(work, actor, order.customer_id, content, payload)
+        order_id = uuid7()
+        extraction_id = payload.get("extraction_id")
+        extra = {"mobile_confirmation": mobile_confirmation} if mobile_confirmation else {}
+        revision = work.documents.confirm(
+            actor,
+            order_id,
+            order.customer_id,
+            content,
+            extraction_id=UUID(str(extraction_id)) if extraction_id else None,
+            **extra,
+        )
+        work.orders.insert(actor, order_id, revision, order)
+        if selected:
+            work.orders.set_material_choices(actor, UUID(revision["revision_id"]), selected)
+        work.orders.event(actor, order_id, "confirm", 1, UUID(revision["revision_id"]), None)
+        result = {"order_id": str(order_id), "version": 1, "status": "active", **revision}
+        if selected:
+            result["material_links"] = selected
+        work.journal.audit(actor, "order.confirm", order_id)
+        return result
 
     @staticmethod
     def require_version(current: dict, expected: int):
@@ -184,6 +207,11 @@ class OrderService:
                 UUID(current["revision_id"]),
                 previous["content"]["revision_number"] + 1,
                 inherited_source=previous["content"].get("source"),
+                **(
+                    {"mobile_confirmation": previous["content"]["mobile_confirmation"]}
+                    if previous["content"].get("mobile_confirmation")
+                    else {}
+                ),
             )
             work.orders.replace_revision(actor, order_id, revision, order)
             if selected:
@@ -197,6 +225,108 @@ class OrderService:
                 result["material_links"] = selected
             work.journal.audit(actor, "order.revise", order_id)
             work.journal.finish(actor, "order.revise", key, result)
+            return result
+
+    def amend(self, actor: Actor, key: UUID, order_id: UUID, payload: dict) -> dict:
+        actor.require_write()
+        if payload.get("human_confirmation") is not True:
+            raise BusinessError("ORDER_AMENDMENT_CONFIRMATION_REQUIRED", 422)
+        reason = required_text(payload.get("reason"), "reason", 500)
+        customer_words = required_text(payload.get("customer_words"), "customer_words", 2000)
+        source = required_text(payload.get("source"), "source", 2000)
+        changes = payload.get("lines")
+        if not isinstance(changes, list) or not 1 <= len(changes) <= 200:
+            raise BusinessError("INVALID_INPUT", field="lines")
+        if any(not isinstance(row, dict) for row in changes):
+            raise BusinessError("INVALID_INPUT", field="lines")
+        if len({str(row.get("line_id")) for row in changes}) != len(changes):
+            raise BusinessError("INVALID_INPUT", field="lines")
+        normalized = []
+        for row in changes:
+            if not isinstance(row, dict) or not ({"quantity", "due_date"} & row.keys()):
+                raise BusinessError("INVALID_INPUT", field="lines")
+            try:
+                value = {"line_id": str(UUID(str(row["line_id"])))}
+            except ValueError, TypeError, KeyError:
+                raise BusinessError("INVALID_INPUT", field="line_id") from None
+            if "quantity" in row:
+                value["quantity"] = confirm_quantity(row["quantity"], None).canonical
+            if "due_date" in row:
+                due = optional_date(row["due_date"])
+                value["due_date"] = due.isoformat() if due else None
+            normalized.append(value)
+        command = {
+            **payload,
+            "lines": sorted(normalized, key=lambda row: row["line_id"]),
+            "order_id": str(order_id),
+            "reason": reason,
+            "customer_words": customer_words,
+            "source": source,
+        }
+        with self.transaction() as work:
+            prior = work.journal.claim(actor, "order.amend", key, command)
+            if prior is not None:
+                return prior
+            current = work.orders.get(actor, order_id, lock=True)
+            self.require_version(current, payload["expected_version"])
+            if current["status"] != "active":
+                raise BusinessError("ORDER_NOT_ACTIVE", 409)
+            lines = {
+                line["id"]: line for line in work.orders.lines(actor, UUID(current["revision_id"]))
+            }
+            differences = []
+            for row in normalized:
+                line = lines.get(row["line_id"])
+                if line is None:
+                    raise BusinessError("DELIVERY_SOURCE_CONFLICT", 409)
+                quantity = confirm_quantity(
+                    row.get("quantity", line["quantity"]), line["source_unit"]
+                )
+                minimum = Decimal(line["delivered_quantity"]) + Decimal(
+                    line["short_closed_quantity"]
+                )
+                if quantity.value < minimum:
+                    raise BusinessError("ORDER_AMENDMENT_BELOW_FULFILLED", 409)
+                before = {"quantity": line["quantity"], "due_date": line["due_date"]}
+                after = {
+                    "quantity": quantity.canonical,
+                    "due_date": row.get("due_date", line["due_date"]),
+                }
+                if before != after:
+                    differences.append({"line_id": line["id"], "before": before, "after": after})
+            if not differences:
+                raise BusinessError("ORDER_AMENDMENT_NO_CHANGE", 422)
+            identifier = uuid7()
+            content = {
+                "schema_version": 1,
+                "amendment_id": str(identifier),
+                "organization_id": str(actor.organization_id),
+                "order_id": str(order_id),
+                "revision_id": current["revision_id"],
+                "version": current["version"] + 1,
+                "actor_id": str(actor.user_id),
+                "actor_name": actor.username,
+                "confirmed_at": datetime.now(UTC).isoformat(),
+                "reason": reason,
+                "customer_words": customer_words,
+                "source": source,
+                "lines": differences,
+            }
+            raw = (
+                json.dumps(content, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                + "\n"
+            ).encode()
+            result = {
+                "id": str(identifier),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "content": content,
+            }
+            work.orders.amend(actor, order_id, result)
+            work.orders.event(
+                actor, order_id, "amend", content["version"], UUID(current["revision_id"]), reason
+            )
+            work.journal.audit(actor, "order.amend", order_id)
+            work.journal.finish(actor, "order.amend", key, result)
             return result
 
     def change_status(
@@ -275,18 +405,24 @@ class OrderService:
             "customer_name": customer["full_name"],
             "lines": lines,
             "revisions": work.documents.history(actor, order_id),
+            "amendments": work.orders.amendments(actor, order_id)
+            if lines and "due_date" in lines[0]
+            else [],
         }
 
     @staticmethod
     def select_materials(work, actor, customer_id, content, payload):
         choices = payload.get("material_choices") or []
+        # Use the same lock order as stock, delivery, replacement and physical returns.
+        if choices:
+            work.materials.lock(actor)
+        work.customers.lock(actor, customer_id)
         if not choices:
             return []
         if len(choices) > len(content["lines"]) or len(
             {choice["line_number"] for choice in choices}
         ) != len(choices):
             raise BusinessError("INVALID_INPUT", field="material_choices")
-        work.materials.lock(actor)
         selected = []
         for choice in choices:
             number = choice["line_number"]
@@ -396,13 +532,35 @@ class OrderService:
         cursor: str | None = None,
         limit: int = 50,
         status: str = "active",
+        due_filter: str = "all",
+        sort: str = "newest",
+        as_of: str | None = None,
+        due_on: str | None = None,
     ) -> dict:
-        if not 1 <= limit <= 100 or status not in {"active", "deleted"}:
+        if not 1 <= limit <= 100 or status not in {"active", "deleted", "all"}:
             raise BusinessError("INVALID_INPUT")
+        if due_filter not in {"all", "overdue", "today", "next7", "undated"} or sort not in {
+            "newest",
+            "due_date",
+        }:
+            raise BusinessError("INVALID_INPUT")
+        optional_date(as_of, "as_of")
+        optional_date(due_on, "due_on")
         with self.transaction() as work:
             if customer_id:
                 work.customers.require(actor, customer_id)
-            return work.orders.open_lines(actor, customer_id, cursor, limit, status)
+            result = work.orders.open_lines(
+                actor, customer_id, cursor, limit, status, due_filter, sort, as_of, due_on
+            )
+            if work.materials:
+                materials = work.materials.summarize(
+                    actor, [row["material_id"] for row in result["items"] if row.get("material_id")]
+                )
+                result["items"] = [
+                    {**row, "material": materials.get(row.get("material_id"))}
+                    for row in result["items"]
+                ]
+            return result
 
     def evidence(self, actor: Actor, revision_id: UUID) -> dict:
         with self.transaction() as work:

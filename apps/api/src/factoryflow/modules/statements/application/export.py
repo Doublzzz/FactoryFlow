@@ -108,6 +108,7 @@ class StatementExports:
                 "template_id": template_id,
                 "template_version": template["version"] if template else 1,
                 "calculation_version": 1,
+                "trace_index_version": 1,
                 "locale": locale,
                 "statement": statement,
             }

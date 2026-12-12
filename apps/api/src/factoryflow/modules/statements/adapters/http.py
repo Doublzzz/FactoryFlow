@@ -1,3 +1,4 @@
+from operator import is_none
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -90,6 +91,7 @@ class StatementSource(StrictDTO):
 
 
 class StatementCandidate(StatementSource):
+    returned_quantity: str = "0"
     available_quantity: str
     cross_period: bool
 
@@ -159,6 +161,7 @@ class StatementDetail(StrictDTO):
     correction: StatementCorrection | None = None
     approval_refs: list[StatementApprovalRef] = Field(default_factory=list)
     confirmation_evidence_ids: list[UUID] = Field(default_factory=list)
+    reconfirmation_evidence_id: UUID | None = Field(default=None, exclude_if=is_none)
 
 
 class StatementPage(StrictDTO):

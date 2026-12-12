@@ -110,6 +110,27 @@ def build(inputs, **overrides):
     )
 
 
+def test_archive_uses_the_same_file_set_as_the_manifest(package_inputs, monkeypatch):
+    inputs = package_inputs
+    original = Path.write_text
+
+    def during_manifest(path, *args, **kwargs):
+        result = original(path, *args, **kwargs)
+        if path == inputs.output / "app/bundle.json":
+            # A parallel local probe must never add its derived files to the archive.
+            write(inputs.output / "app/runtime/python/__pycache__/late.pyc", "synthetic")
+            write(inputs.output / "data/late.txt", "synthetic")
+        return result
+
+    monkeypatch.setattr(Path, "write_text", during_manifest)
+    receipt = build(inputs)
+    assert (inputs.output / "data/late.txt").is_file()
+    with zipfile.ZipFile(receipt["package"]) as bundle:
+        assert "app/bundle.json" in bundle.namelist()
+        assert "data/late.txt" not in bundle.namelist()
+        assert not any("__pycache__" in name for name in bundle.namelist())
+
+
 def test_notices_are_hashed_archived_and_installed(package_inputs, tmp_path):
     inputs = package_inputs
     receipt = build(inputs)
@@ -139,6 +160,8 @@ def test_notices_are_hashed_archived_and_installed(package_inputs, tmp_path):
     assert (inputs.output / "LICENSE").read_bytes() == (app / "LICENSE").read_bytes()
     assert (inputs.output / "Read me.txt").read_text(encoding="utf-8") == "Synthetic English guide"
     assert "--language en" in (inputs.output / "Install.cmd").read_text(encoding="utf-8")
+    for entry in [*inputs.output.glob("*.cmd"), *app.glob("*.cmd")]:
+        assert " -I -B -X utf8 " in entry.read_text(encoding="utf-8")
     for name, action in (
         ("Start FactoryFlow", "start"),
         ("Stop FactoryFlow", "stop"),

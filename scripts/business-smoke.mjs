@@ -99,7 +99,9 @@ async function downloadOriginal() {
   const downloaded = await pending;
   const bytes = await readFile(await downloaded.path());
   assert.equal(createHash("sha256").update(bytes).digest("hex"), committed.sha256);
-  assert.equal(JSON.parse(bytes).order.lines[1].source_quantity_text, "2.000");
+  const original = JSON.parse(bytes).order;
+  assert.equal(original.lines[1].source_quantity_text, "2.000");
+  assert.deepEqual(original.lines.map(line => line.due_date), ["2026-10-12", "2026-10-15"]);
 }
 
 try {
@@ -115,7 +117,8 @@ try {
   checks.push("browser_and_python_external_negative_controls_blocked");
   context = await newContext();
   await loginFresh();
-  await page.getByRole("heading", { name: "从第一张订单开始" }).waitFor();
+  await page.getByRole("heading", { name: "目前没有待交明细", exact: true }).waitFor();
+  assert.equal(JSON.parse(await helper("inspect")).orders, 0);
   checks.push("fresh_local_login_and_real_empty_database");
 
   await page.getByRole("button", { name: "直接填写订单", exact: true }).click();
@@ -131,7 +134,7 @@ try {
   await firstLine.getByLabel("数量", { exact: true }).fill("1.125");
   await firstLine.getByLabel("单位", { exact: true }).fill("PCS");
   await firstLine.getByLabel("原单金额", { exact: true }).fill("99.00");
-  await page.getByRole("button", { name: "核对订单", exact: true }).click();
+  await firstLine.getByLabel("交期", { exact: true }).fill("2026-10-12");
   await page.getByRole("alert").filter({ hasText: "整数" }).waitFor();
   await firstLine.getByLabel("单位", { exact: true }).fill("KG");
   await page.getByRole("button", { name: "添加明细", exact: true }).click();
@@ -141,8 +144,9 @@ try {
   await secondLine.getByLabel("单位", { exact: true }).fill("PCS");
   await secondLine.getByLabel("订单单价", { exact: true }).fill("0");
   fault = true;
+  await page.getByText("保存即确认本页内容，并保留确认凭证。", { exact: true }).waitFor();
   await helper("expire-sessions");
-  await page.getByRole("button", { name: "核对订单", exact: true }).click();
+  await secondLine.getByLabel("交期", { exact: true }).fill("2026-10-15");
   const reauth = page.getByRole("dialog", { name: "重新登录" });
   await reauth.waitFor();
   await reauth.getByLabel("密码", { exact: true }).fill(credentials.password);
@@ -152,11 +156,12 @@ try {
   assert.equal(await secondLine.getByLabel("数量", { exact: true }).inputValue(), "2.000");
   fault = false;
   checks.push("expired_session_reauthentication_preserves_unsaved_order_input");
-  await page.getByRole("button", { name: "核对订单", exact: true }).click();
-  await page.getByRole("heading", { name: "核对订单", exact: true }).waitFor();
-  assert.ok(await page.getByRole("button", { name: "确认生成订单", exact: true }).isDisabled());
+  assert.equal(await secondLine.getByLabel("交期", { exact: true }).inputValue(), "2026-10-15");
+  await page.getByRole("button", { name: "重试校验", exact: true }).click();
+  await page.getByText("保存即确认本页内容，并保留确认凭证。", { exact: true }).waitFor();
+  await page.getByRole("alert").waitFor({ state: "hidden" });
+  assert.equal(JSON.parse(await helper("inspect")).orders, 0);
   await screenshot("review-desktop.png");
-  await page.getByRole("checkbox").check();
   fault = true;
   await context.route("**/api/v1/orders", async route => {
     const response = await route.fetch();
@@ -164,9 +169,10 @@ try {
     committed = await response.json();
     await route.abort("connectionreset");
   });
-  await page.getByRole("button", { name: "确认生成订单", exact: true }).click();
+  await page.getByRole("button", { name: "确认保存订单", exact: true }).click();
   await page.getByRole("button", { name: "重试本次提交", exact: true }).waitFor();
-  assert.ok(await page.getByRole("button", { name: "返回修改", exact: true }).isDisabled());
+  assert.ok(await firstLine.getByLabel("数量", { exact: true }).isDisabled());
+  assert.ok(await secondLine.getByLabel("交期", { exact: true }).isDisabled());
   await context.unroute("**/api/v1/orders");
   await page.getByRole("button", { name: "重试本次提交", exact: true }).click();
   await page.getByRole("heading", { name: "SYN-OFFLINE-001", exact: true }).waitFor();
@@ -179,8 +185,7 @@ try {
   await page.getByRole("button", { name: "修订订单", exact: true }).click();
   await page.getByRole("group", { name: "第1 行", exact: true }).getByLabel("数量", { exact: true }).fill("1.250");
   await page.getByLabel("修订原因", { exact: true }).fill("Synthetic revision for verification");
-  await page.getByRole("button", { name: "核对订单", exact: true }).click();
-  await page.getByRole("checkbox").check();
+  await page.getByText("保存即确认本页内容，并保留确认凭证。", { exact: true }).waitFor();
   await page.getByRole("button", { name: "确认修订", exact: true }).click();
   await page.getByText("确认版本2", { exact: true }).waitFor();
   await downloadOriginal();
@@ -203,7 +208,7 @@ try {
   checks.push("revision_retains_old_evidence_and_delete_restore_preserves_order_identity");
 
   await page.getByRole("button", { name: "返回订单", exact: true }).click();
-  await page.locator(".list-toolbar select").selectOption({ label: "Synthetic QA Customer" });
+  await page.getByRole("combobox", { name: "筛选客户", exact: true }).selectOption({ label: "Synthetic QA Customer" });
   await page.locator(".desktop-lines tbody tr:not(.order-group-heading)").first().waitFor();
   assert.equal(await page.locator(".desktop-lines tbody tr:not(.order-group-heading)").count(), 2);
   await screenshot("orders-desktop.png");

@@ -75,7 +75,8 @@ jobs:
       - run: uv run pytest -ra
       - run: uv run ruff check apps/api/src apps/api/tests scripts migrations tests
       - run: uv run ruff format --check apps/api/src apps/api/tests scripts migrations tests
-      - run: node --test scripts/test-i18n.mjs
+      - run: node scripts/check-i18n.mjs
+      - run: node --test scripts/test-i18n.mjs scripts/test-intake-review.mjs scripts/test-statement-reply.mjs tests/order-amendment-link.mjs
       - run: uv run python scripts/check_architecture.py
       - run: uv run python scripts/export-openapi.py --check
       - run: npm run contracts:check
@@ -87,4 +88,11 @@ jobs:
           uv run pytest -c pyproject.toml --confcutdir . -q
           uv run ruff check src tests
           uv run ruff format --check src tests
+      - name: Check optional chat relay over stdio against disposable PostgreSQL
+        run: |
+          export FACTORYFLOW_MCP_TEST_PYTHON="$PWD/apps/mcp/.venv/bin/python"
+          mcp_site=$("$FACTORYFLOW_MCP_TEST_PYTHON" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+          export PYTHONPATH="$PWD/apps/mcp/src:$mcp_site"
+          .venv/bin/python -c 'import mcp, factoryflow_mcp.chat_orders'
+          .venv/bin/python -m pytest -ra apps/api/tests/test_chat_mobile_stdio.py apps/api/tests/test_chat_mobile_cycle.py::test_mcp_real_protocol_http_pg_lost_confirmation_reply
       - run: git diff --check

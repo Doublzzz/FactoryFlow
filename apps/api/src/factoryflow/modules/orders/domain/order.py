@@ -18,6 +18,7 @@ class ConfirmedLine:
     item_code: str | None = None
     item_name: str | None = None
     specification: str | None = None
+    due_date: date | None = None
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,17 @@ def optional_text(value: object, field: str, limit: int) -> str | None:
     if not isinstance(value, str) or len(value) > limit:
         raise BusinessError("INVALID_INPUT", field=field)
     return value.strip()
+
+
+def optional_date(value: object, field: str = "due_date") -> date | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise BusinessError("INVALID_INPUT", field=field)
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise BusinessError("INVALID_INPUT", field=field) from None
 
 
 def prepare_order(payload: dict) -> ConfirmedOrder:
@@ -93,6 +105,7 @@ def prepare_order(payload: dict) -> ConfirmedOrder:
                 item_code,
                 item_name,
                 specification,
+                optional_date(line.get("due_date"), f"lines.{index}.due_date"),
             )
         )
     return ConfirmedOrder(

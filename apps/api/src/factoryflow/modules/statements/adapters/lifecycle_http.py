@@ -119,6 +119,55 @@ class StatementLifecycleView(StrictDTO):
     history: list[LifecycleHistory]
 
 
+class StatementTraceSource(StrictDTO):
+    delivery_id: UUID
+    order_line_id: UUID
+    source: StatementSource
+
+
+class StatementTraceMatches(StrictDTO):
+    items: list[StatementTraceSource]
+
+
+class StatementTraceDetail(StatementTraceSource):
+    returned_quantity: str
+    statements: list[StatementDetail]
+    lifecycle: StatementLifecycleView
+    approved_quantity: str
+    pending_quantity: str
+    allocation_amounts: dict[str, str]
+    settled_quantity: str
+    reserved_quantity: str
+    available_quantity: str
+    review_quantity: str
+
+
+@router.get(
+    "/statement-trace", operation_id="searchStatementTrace", response_model=StatementTraceMatches
+)
+def trace_search(
+    request: Request,
+    actor: CurrentActor,
+    customer_id: UUID,
+    query: Annotated[str | None, Query(min_length=1, max_length=300)] = None,
+    file_sha256: Annotated[str | None, Query(pattern="^[a-f0-9]{64}$")] = None,
+):
+    return services(request).statement_lifecycle.trace_search(
+        actor, customer_id, query, file_sha256=file_sha256
+    )
+
+
+@router.get(
+    "/statement-trace/source", operation_id="getStatementTrace", response_model=StatementTraceDetail
+)
+def trace_source(
+    request: Request, actor: CurrentActor, customer_id: UUID, delivery_id: UUID, order_line_id: UUID
+):
+    return services(request).statement_lifecycle.trace_source(
+        actor, customer_id, delivery_id, order_line_id
+    )
+
+
 class ApprovalPage(StrictDTO):
     items: list[StatementApproval]
     next_cursor: str | None
@@ -148,6 +197,74 @@ class ApproveInput(ReviewInput):
     target_end: str = Field(min_length=10, max_length=10)
 
 
+class StatementReplyLine(StrictDTO):
+    delivery_id: UUID
+    order_line_id: UUID
+    external_document_number: str
+    source: StatementSource
+    quantity: str
+    unit_price: str
+    approved_quantity: str
+    review_quantity: str
+    approved_amount: str
+    quote: str
+
+
+class ReplyEstimateInput(StrictDTO):
+    reply_text: str = Field(min_length=1, max_length=500)
+    delivery_id: UUID | None = None
+    order_line_id: UUID | None = None
+
+
+class StatementReplyChoice(StrictDTO):
+    delivery_id: UUID
+    order_line_id: UUID
+    external_document_number: str
+    quantity: str
+    order_number: str | None
+    line_number: int
+    delivery_date: str
+    item_code: str | None
+    item_name: str | None
+    description: str
+    specification: str | None
+
+
+class StatementReplyEstimate(StrictDTO):
+    statement_id: UUID
+    expected_version: int
+    sent_id: UUID
+    currency: Literal["CNY", "USD"]
+    status: Literal["ready", "choose_source"]
+    choices: list[StatementReplyChoice] = Field(default_factory=list)
+    held_quantity: str | None
+    held_unit: str | None
+    original_total: str
+    total_difference: str | None
+    calculation: StatementCalculation | None
+    lines: list[StatementReplyLine]
+
+
+class StatementReplyPreview(StatementReplyEstimate):
+    feedback_id: UUID
+    token: str | None
+
+
+class ApplyStatementReplyInput(LifecycleInput):
+    feedback_id: UUID
+    delivery_id: UUID | None = None
+    order_line_id: UUID | None = None
+    preview_token: str = Field(min_length=64, max_length=64)
+    confirmed: bool = Field(strict=True)
+
+
+class StatementReplyResult(StrictDTO):
+    statement_id: UUID
+    version: int
+    approval_count: int
+    review_count: int
+
+
 class ClaimReviewInput(LifecycleInput):
     review_id: UUID
     review_version: int = Field(ge=1, strict=True)
@@ -168,6 +285,7 @@ class ReleaseInput(LifecycleInput):
 
 class SettlementPreviewInput(LifecycleInput):
     fees_confirmed: bool = Field(strict=True)
+    reconfirmation_evidence_id: UUID | None = None
     reconfirmation: Literal["unknown", "not_required", "received"]
 
 
@@ -306,6 +424,60 @@ def evidence_file(evidence_id: UUID, request: Request, actor: CurrentActor):
 
 
 @router.post(
+    "/statements/{statement_id}/reply-estimate",
+    operation_id="estimateStatementReply",
+    response_model=StatementReplyEstimate,
+)
+def reply_estimate(
+    statement_id: UUID,
+    body: ReplyEstimateInput,
+    request: Request,
+    actor: CurrentActor,
+    response: Response,
+):
+    """Read-only calculation. Keep customer text out of the URL and access logs."""
+    response.headers["Cache-Control"] = "no-store"
+    return services(request).statement_lifecycle.reply_preview(
+        actor, statement_id, None, body.delivery_id, body.order_line_id, reply_text=body.reply_text
+    )
+
+
+@router.get(
+    "/statements/{statement_id}/reply-preview",
+    operation_id="previewStatementReply",
+    response_model=StatementReplyPreview,
+)
+def reply_preview(
+    statement_id: UUID,
+    feedback_id: UUID,
+    request: Request,
+    actor: CurrentActor,
+    delivery_id: UUID | None = None,
+    order_line_id: UUID | None = None,
+):
+    return services(request).statement_lifecycle.reply_preview(
+        actor, statement_id, feedback_id, delivery_id, order_line_id
+    )
+
+
+@router.post(
+    "/statements/{statement_id}/apply-reply",
+    operation_id="applyStatementReply",
+    response_model=StatementReplyResult,
+)
+def apply_reply(
+    statement_id: UUID,
+    body: ApplyStatementReplyInput,
+    request: Request,
+    actor: CurrentActor,
+    idempotency_key: CommandKey,
+):
+    return services(request).statement_lifecycle.command(
+        actor, idempotency_key, statement_id, "apply_reply", body.model_dump(mode="json")
+    )
+
+
+@router.post(
     "/statements/{statement_id}/approve",
     operation_id="approveStatementQuantity",
     response_model=StatementApproval,
@@ -399,7 +571,7 @@ def preview(
     statement_id: UUID, body: SettlementPreviewInput, request: Request, actor: CurrentActor
 ):
     return services(request).statement_lifecycle.preview(
-        actor, statement_id, body.model_dump(mode="json")
+        actor, statement_id, body.model_dump(mode="json", exclude_none=True)
     )
 
 
@@ -416,7 +588,11 @@ def settle(
     idempotency_key: CommandKey,
 ):
     return services(request).statement_lifecycle.command(
-        actor, idempotency_key, statement_id, "settle", body.model_dump(mode="json")
+        actor,
+        idempotency_key,
+        statement_id,
+        "settle",
+        body.model_dump(mode="json", exclude_none=True),
     )
 
 

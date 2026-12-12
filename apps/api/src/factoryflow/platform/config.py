@@ -16,8 +16,11 @@ class Settings:
     statement_ai_key_file: Path | None = field(default=None, repr=False)
     statement_ai_evidence_root: Path | None = field(default=None, repr=False)
     statement_ai_model: str = "deepseek-flash"
+    chat_require_single_source_confirmation: bool = False
 
     def __post_init__(self):
+        if not isinstance(self.chat_require_single_source_confirmation, bool):
+            raise ValueError("CHAT_SINGLE_SOURCE_CONFIGURATION_INVALID")
         if (
             any(
                 path is not None and (not isinstance(path, Path) or not path.is_absolute())
@@ -66,4 +69,5 @@ class Settings:
             if "statement_ai_evidence_root" in value
             else None,
             value.get("statement_ai_model", "deepseek-flash"),
+            value.get("chat_require_single_source_confirmation", False),
         )

@@ -13,6 +13,7 @@ from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
 from factoryflow.kernel.contracts import BusinessError
+from factoryflow.modules.statements.adapters.trace_excel import add_trace_index
 from factoryflow.modules.statements.domain.customer_templates import (
     CELL_FIELDS,
     DETAIL_FIELDS,
@@ -752,5 +753,6 @@ def render_customer_excel(snapshot, content):
     for footer in (sheet.oddFooter, sheet.evenFooter, sheet.firstFooter):
         footer.center.text = ((footer.center.text + "\n") if footer.center.text else "") + identity
     stream = BytesIO()
+    add_trace_index(book, snapshot)
     book.save(stream)
     return stream.getvalue()

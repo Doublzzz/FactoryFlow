@@ -12,7 +12,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from factoryflow_mcp.order_projection import OrderDetail
-from factoryflow_mcp.statement_projection import CHECK_RESPONSE
+from factoryflow_mcp.statement_projection import CHECK_RESPONSE, ReplyPreview
 
 
 class ReadError(Exception):
@@ -114,6 +114,18 @@ class ViewerAPI:
             raise ReadError("AUTHENTICATION_FAILED")
         if status == 403:
             raise ReadError("ACCESS_DENIED")
+        if query_kind == "reply_preview" and status in {409, 422}:
+            try:
+                error = response.json()
+            except ValueError:
+                error = None
+            if isinstance(error, dict) and error.get("code") in (
+                "STATEMENT_REPLY_UNCLEAR",
+                "STATEMENT_REPLY_MANUAL",
+                "STATEMENT_EVIDENCE_MISMATCH",
+            ):
+                raise ReadError(error["code"])
+            raise ReadError("UPSTREAM_REJECTED")
         if query_kind is not None and status in {404, 422}:
             try:
                 error = response.json()
@@ -169,6 +181,73 @@ class ViewerAPI:
             self.client.cookies.clear()
             raise ReadError("VIEWER_REQUIRED")
         self.authenticated = True
+        return value.get("csrf_token")
+
+    def statement_trace(self, customer_id, query=None, file_sha256=None):
+        from factoryflow_mcp.statement_trace import trace_statement
+
+        return trace_statement(self, customer_id, query, file_sha256)
+
+    def statement_reply_preview(
+        self, statement_id, feedback_id=None, source_ref=None, reply_text=None
+    ):
+        if (reply_text is None) == (feedback_id is None):
+            raise ValueError("INVALID_ARGUMENT")
+        identifier = str(UUID(str(statement_id)))
+        query = {}
+        if source_ref is not None:
+            delivery, line = source_ref.split("/")
+            query.update(delivery_id=str(UUID(delivery)), order_line_id=str(UUID(line)))
+        prefix = f"/api/v1/statements/{identifier}"
+        if reply_text is None:
+            query["feedback_id"] = str(UUID(str(feedback_id)))
+            path = prefix + "/reply-preview"
+            value = self._get(path, params=query, query_kind="reply_preview")
+        else:
+            # An unsaved quote must not enter the URL or server access log.
+            if not isinstance(reply_text, str) or not reply_text.strip() or len(reply_text) > 500:
+                raise ValueError("INVALID_ARGUMENT")
+            csrf = self._login()
+            if not isinstance(csrf, str) or not csrf:
+                raise ReadError("AUTHENTICATION_FAILED")
+            path = prefix + "/reply-estimate"
+            value = self._request(
+                "POST",
+                path,
+                query_kind="reply_preview",
+                headers={"X-CSRF-Token": csrf},
+                json={"reply_text": reply_text, **query},
+            )
+        try:
+            plan = ReplyPreview.model_validate_json(json.dumps(value))
+            if str(plan.statement_id) != identifier or plan.feedback_id != (
+                UUID(query["feedback_id"]) if feedback_id else None
+            ):
+                raise ValueError
+            if reply_text is not None and (
+                "token" in value or any(line.quote not in reply_text for line in plan.lines)
+            ):
+                raise ValueError
+            summary = plan.summary()
+            if source_ref is not None and not any(
+                item["delivery_id"] == query["delivery_id"]
+                and item["order_line_id"] == query["order_line_id"]
+                for item in summary.get("exceptions", [])
+            ):
+                raise ValueError
+        except (ValueError, TypeError, KeyError):
+            raise ReadError("INVALID_UPSTREAM_RESPONSE") from None
+        return {
+            "dataset": self.credentials.dataset,
+            "source": path,
+            "proposal": summary,
+            "notes": [
+                "原话仅作试算，尚未保存。先在 FF 登记真实回话人、日期和原话，核对重算结果后再确认。"
+                if reply_text is not None
+                else "只读建议。请人核对回复、明细和金额后在 FF 确认。没有正式结算或收款。",
+                "choose_source 时请先让人指定送货明细，不能自行选行。",
+            ],
+        }
 
     def statement_check_context(self, statement_id, feedback_id=None, cursor=None, limit=50):
         identifier = str(UUID(str(statement_id)))
@@ -377,8 +456,33 @@ class ViewerAPI:
             result["readback_error"] = str(error)
         return result
 
-    def open_orders(self, customer_id=None, cursor=None, limit=50):
-        params = page_params(customer_id, cursor, limit) | {"status": "active"}
+    def open_orders(
+        self,
+        customer_id=None,
+        cursor=None,
+        limit=50,
+        due_filter="all",
+        sort="newest",
+        as_of=None,
+        due_on=None,
+    ):
+        params = page_params(customer_id, cursor, limit, cursor_max=600) | {"status": "active"}
+        if due_filter not in {"all", "overdue", "today", "next7", "undated"} or sort not in {
+            "newest",
+            "due_date",
+        }:
+            raise ValueError("INVALID_ARGUMENT")
+        params.update(due_filter=due_filter, sort=sort)
+        if due_on is not None:
+            from datetime import date
+
+            date.fromisoformat(due_on)
+            params["due_on"] = due_on
+        if as_of is not None:
+            from datetime import date
+
+            date.fromisoformat(as_of)
+            params["as_of"] = as_of
         result = self._page(
             "/api/v1/orders/open-lines",
             params,
@@ -403,6 +507,8 @@ class ViewerAPI:
             "quantity",
             "delivered_quantity",
             "remaining_quantity",
+            "due_date",
+            "short_closed_quantity",
             "source_quantity_text",
             "source_unit",
             "canonical_unit",
@@ -412,6 +518,24 @@ class ViewerAPI:
         }
         result["items"] = [{k: v for k, v in row.items() if k in fields} for row in result["items"]]
         return result
+
+    def daily_briefing(self, as_of):
+        from factoryflow_mcp.daily_briefing import daily_briefing
+
+        return daily_briefing(self, as_of)
+
+    def open_receivables(self, cursor=None, limit=50):
+        return self._page(
+            "/api/v1/receivables/open",
+            page_params(cursor=cursor, limit=limit),
+            [],
+            query_kind="open_receivables",
+        )
+
+    def delivery_stock(self, due_on):
+        from factoryflow_mcp.delivery_stock import delivery_stock
+
+        return delivery_stock(self, due_on)
 
     def inventory(self, material_id=None, cursor=None, limit=50):
         params = page_params(cursor=cursor, limit=limit, cursor_max=40)

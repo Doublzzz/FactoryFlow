@@ -14,6 +14,7 @@ from pathlib import Path
 from factoryflow.modules.documents.adapters.ordinal_header import recover_ordinal_header
 from factoryflow.modules.documents.adapters.rapid_ocr_worker import valid_subwords
 from factoryflow.modules.documents.adapters.table_grid import detect_table_grids
+from factoryflow.modules.documents.adapters.total_label_ocr import recover_total_label
 from factoryflow.modules.documents.domain.table_candidate import (
     exact_header_kind,
     header_recovery_cells,
@@ -210,6 +211,7 @@ def recognize_rapid(image, root, index, python, deadline):
             [
                 python,
                 "-I",
+                "-B",
                 str(Path(__file__).with_name("rapid_ocr_worker.py")),
                 str(path),
                 str(destination),
@@ -383,6 +385,7 @@ def run(root, media_type, engine="windows", python=None):
         grids = detect_table_grids(image)
         original_rows = read_rows(layout_lines)
         header_ocr = []
+        total_label_ocr = []
         if engine == "windows":
             layout_lines, header_ocr = recover_headers(
                 image, layout_lines, grids, root, len(pages), header_budget
@@ -399,6 +402,16 @@ def run(root, media_type, engine="windows", python=None):
                 recognize_rapid,
             )
             layout_lines = observe_slash_spaces(image, layout_lines)
+            layout_lines, total_label_ocr = recover_total_label(
+                image,
+                layout_lines,
+                root,
+                len(pages),
+                python,
+                deadline,
+                header_budget,
+                recognize_rapid,
+            )
         pages.append(
             {
                 "number": len(pages) + 1,
@@ -410,6 +423,7 @@ def run(root, media_type, engine="windows", python=None):
                 **raw,
                 "table_grids": grids,
                 "header_ocr": header_ocr,
+                **({"total_label_ocr": total_label_ocr} if total_label_ocr else {}),
             }
         )
 

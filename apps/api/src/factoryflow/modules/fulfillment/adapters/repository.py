@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID, uuid7
 
 from factoryflow.kernel.contracts import BusinessError
+from factoryflow.modules.fulfillment.adapters.adjustment_repository import Adjustments
 from sqlalchemy import text
 
 
@@ -25,11 +26,12 @@ class DeliveryRepository:
         rows = list(
             self.conn.execute(
                 text(
-                    "SELECT dl.*,d.customer_id,d.delivery_date "
+                    "SELECT dl.*,d.customer_id,d.delivery_date, "
+                    "COALESCE(dl.source_order_number,d.order_number) AS order_number "
                     "FROM deliveries d JOIN delivery_lines dl "
                     "ON d.organization_id=dl.organization_id AND d.id=dl.delivery_id "
                     "WHERE d.organization_id=:org AND d.customer_id=:customer "
-                    "AND d.status='active' "
+                    "AND d.status='active' AND d.replaces_delivery_id IS NULL "
                     "AND d.delivery_date<=:end"
                     + condition
                     + " ORDER BY d.id,dl.order_line_id LIMIT :limit"
@@ -46,6 +48,7 @@ class DeliveryRepository:
             for row in rows
         ]
         for item in items:
+            item.pop("source_order_number", None)
             item["delivery_date"] = item["delivery_date"].isoformat()
         return {
             "items": items,
@@ -56,21 +59,28 @@ class DeliveryRepository:
 
     def __init__(self, conn):
         self.conn = conn
+        self.adjustments = Adjustments(conn)
 
-    def insert(self, actor, identifier, request, order, customer, lines):
+    def insert(self, actor, identifier, request, orders, customer, lines, *, replacement=None):
+        if isinstance(orders, dict):
+            orders = [orders]
+        single = orders[0] if len(orders) == 1 else None
+        extra_columns = ",replaces_delivery_id,replacement_reason" if replacement else ""
+        extra_values = ",:original,:reason" if replacement else ""
         self.conn.execute(
-            text("""INSERT INTO deliveries
-          (id,organization_id,order_id,customer_id,revision_id,delivery_date,customer_name,order_number)
-          VALUES (:id,:org,:order,:customer,:revision,:date,:name,:number)"""),
+            text(f"""INSERT INTO deliveries
+          (id,organization_id,order_id,customer_id,revision_id,delivery_date,customer_name,order_number{extra_columns})
+          VALUES (:id,:org,:order,:customer,:revision,:date,:name,:number{extra_values})"""),
             {
                 "id": identifier,
                 "org": actor.organization_id,
-                "order": request.order_id,
+                "order": single["id"] if single else None,
                 "customer": request.customer_id,
-                "revision": request.revision_id,
+                "revision": single["revision_id"] if single else None,
+                **(replacement or {}),
                 "date": request.delivery_date,
                 "name": customer["full_name"],
-                "number": order["order_number"],
+                "number": " / ".join(row["order_number"] for row in orders),
             },
         )
         for line in lines:
@@ -83,8 +93,8 @@ class DeliveryRepository:
                 {
                     "org": actor.organization_id,
                     "delivery": identifier,
-                    "order": request.order_id,
-                    "revision": request.revision_id,
+                    "order": line.get("order_id", request.order_id),
+                    "revision": line.get("revision_id", request.revision_id),
                     "line": line["id"],
                     "number": line["line_number"],
                     "quantity": Decimal(line["quantity"]),
@@ -99,9 +109,13 @@ class DeliveryRepository:
     def header(row):
         return {
             "id": str(row["id"]),
-            "order_id": str(row["order_id"]),
+            "order_id": str(row["order_id"]) if row["order_id"] else None,
             "customer_id": str(row["customer_id"]),
-            "revision_id": str(row["revision_id"]),
+            "revision_id": str(row["revision_id"]) if row["revision_id"] else None,
+            "replaces_delivery_id": str(row["replaces_delivery_id"])
+            if row.get("replaces_delivery_id")
+            else None,
+            "replacement_reason": row.get("replacement_reason"),
             "customer_name": row["customer_name"],
             "order_number": row["order_number"],
             "delivery_date": row["delivery_date"].isoformat(),
@@ -186,7 +200,7 @@ class DeliveryRepository:
                 + " FROM delivery_lines l"
                 + inventory_join
                 + " WHERE l.organization_id=:org "
-                "AND l.delivery_id=:id ORDER BY l.line_number"
+                "AND l.delivery_id=:id ORDER BY l.order_id,l.line_number"
             ),
             {"org": actor.organization_id, "id": identifier},
         ).mappings()
@@ -195,6 +209,9 @@ class DeliveryRepository:
             "lines": [
                 {
                     "order_line_id": str(line["order_line_id"]),
+                    "order_id": str(line["order_id"]),
+                    "revision_id": str(line["revision_id"]),
+                    "order_number": line.get("source_order_number") or row["order_number"],
                     "line_number": line["line_number"],
                     "quantity": format(line["quantity"], "f"),
                     "description": line["description"],
@@ -244,10 +261,16 @@ class DeliveryRepository:
     def list(self, actor, customer_id, cursor, limit, order_id):
         conditions = ""
         params = {"org": actor.organization_id, "limit": limit + 1}
-        for key, value in (("customer_id", customer_id), ("order_id", order_id)):
-            if value is not None:
-                conditions += f" AND {key}=:{key}"
-                params[key] = value
+        if customer_id is not None:
+            conditions += " AND customer_id=:customer_id"
+            params["customer_id"] = customer_id
+        if order_id is not None:
+            conditions += (
+                " AND EXISTS (SELECT 1 FROM delivery_lines dl WHERE "
+                "dl.organization_id=deliveries.organization_id AND dl.delivery_id=deliveries.id "
+                "AND dl.order_id=:order_id)"
+            )
+            params["order_id"] = order_id
         if cursor:
             try:
                 params["cursor"] = UUID(cursor)
@@ -270,3 +293,40 @@ class DeliveryRepository:
             "items": [self.header(row) for row in rows],
             "next_cursor": str(rows[-1]["id"]) if more else None,
         }
+
+    def replacement_history(self, actor, identifier):
+        rows = self.conn.execute(
+            text("""SELECT d.id,d.delivery_date,d.status,d.replacement_reason,
+                l.order_line_id,l.quantity FROM deliveries d JOIN delivery_lines l
+                ON l.organization_id=d.organization_id AND l.delivery_id=d.id
+                WHERE d.organization_id=:org AND d.replaces_delivery_id=:id
+                ORDER BY d.delivery_date DESC,d.id DESC"""),
+            {"org": actor.organization_id, "id": identifier},
+        ).mappings()
+        return [
+            {
+                "id": str(row["id"]),
+                "delivery_date": row["delivery_date"].isoformat(),
+                "status": row["status"],
+                "reason": row["replacement_reason"],
+                "order_line_id": str(row["order_line_id"]),
+                "quantity": format(row["quantity"], "f"),
+            }
+            for row in rows
+        ]
+
+    def has_replacements(self, actor, identifier):
+        return self.conn.execute(
+            text("""SELECT EXISTS(SELECT 1 FROM deliveries
+            WHERE organization_id=:org AND replaces_delivery_id=:id AND status='active')"""),
+            {"org": actor.organization_id, "id": identifier},
+        ).scalar_one()
+
+    def replaced(self, actor, identifier, line_id):
+        return self.conn.execute(
+            text("""SELECT coalesce(sum(l.quantity),0) FROM deliveries d
+            JOIN delivery_lines l ON l.organization_id=d.organization_id AND l.delivery_id=d.id
+            WHERE d.organization_id=:org AND d.replaces_delivery_id=:id AND d.status='active'
+            AND l.order_line_id=:line"""),
+            {"org": actor.organization_id, "id": identifier, "line": line_id},
+        ).scalar_one()

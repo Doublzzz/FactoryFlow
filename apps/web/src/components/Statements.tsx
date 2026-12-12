@@ -2,7 +2,9 @@ import { t, type UiMessage } from "../i18n";
 import { useEffect, useState } from "react";
 import { api, message, type Customer, type Statement } from "../api";
 import { StatementEditor } from "./StatementEditor";
+import { Receivables } from "./Receivables";
 import { StatementFollowUp } from "./StatementFollowUp";
+import { StatementTrace } from "./StatementTrace";
 
 function currentMonth() {
   const now = new Date();
@@ -10,10 +12,12 @@ function currentMonth() {
   return { start: `${month}-01`, end: `${month}-${new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()}` };
 }
 
-export function Statements({ customers, canWrite, onGuardChange }: {
+export function Statements({ customers, canWrite, onGuardChange, onOrder, onDelivery, initialCustomer, initialStatement }: {
+  initialCustomer?: string | undefined; initialStatement?: string | undefined;
   customers: Customer[]; canWrite: boolean; onGuardChange: (blocked: boolean) => void;
+  onOrder: (id: string) => void; onDelivery: (id: string) => void;
 }) {
-  const [customer, setCustomer] = useState("");
+  const [customer, setCustomer] = useState(initialCustomer ?? "");
   const [period, setPeriod] = useState(currentMonth);
   const [currency, setCurrency] = useState<"CNY" | "USD">("CNY");
   const [items, setItems] = useState<Statement[]>([]);
@@ -56,10 +60,11 @@ export function Statements({ customers, canWrite, onGuardChange }: {
       setSelected(statement);
     } catch (failure) { setError(message(failure)); } finally { setBusy(false); }
   }
+  useEffect(() => { if (initialStatement && initialCustomer) void openSource(initialStatement); }, [initialStatement, initialCustomer]);
   if (selected) return <StatementEditor key={selected === "new" ? `${customer}-${period.start}-${period.end}-${currency}` : selected.id}
     customer={customers.find(c => c.id === customer)!} start={selected === "new" ? period.start : selected.period_start}
     end={selected === "new" ? period.end : selected.period_end} existing={selected === "new" ? null : selected} currency={selected === "new" ? currency : selected.currency ?? "CNY"}
-    canWrite={canWrite} onGuardChange={onGuardChange} onBack={() => { setSelected(null); void load(); }} />;
+    canWrite={canWrite} onGuardChange={onGuardChange} onOrder={onOrder} onDelivery={onDelivery} onOpenStatement={id => void openSource(id)} onBack={() => { setSelected(null); void load(); }} />;
   return <section className="statements-page work-page statement-list-page">
     <div className="page-heading"><div><h1>{t("客户对账")}</h1></div></div>
     <section className="work-panel"><h2>{t("选择客户与对账期间")}</h2>
@@ -72,6 +77,8 @@ export function Statements({ customers, canWrite, onGuardChange }: {
     </form>
     </section>
     {error && <p role="alert" className="error">{t(error)}<button className="text-button" disabled={busy} onClick={() => void load()}>{t("重新读取")}</button></p>}
+    {customer && <StatementTrace key={`trace-${customer}`} customerId={customer} onOpen={id => void openSource(id)} onOrder={onOrder} onDelivery={onDelivery} />}
+    {customer && <Receivables key={`${customer}-${currency}`} customerId={customer} currency={currency} disabled={busy} onOpen={id => void openSource(id)} />}
     {customer && <StatementFollowUp key={customer} customerId={customer} disabled={busy} onOpen={id => void openSource(id)} />}
     <section className="work-panel" aria-label={t("已有对账记录")}><h2>{t("已有对账记录")}</h2>
     {busy && <p role="status">{t("正在读取对账记录…")}</p>}

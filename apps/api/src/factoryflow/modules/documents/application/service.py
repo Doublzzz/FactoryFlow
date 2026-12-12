@@ -33,6 +33,7 @@ class Documents:
         number: int = 1,
         extraction_id: UUID | None = None,
         inherited_source: dict | None = None,
+        mobile_confirmation: dict | None = None,
     ) -> dict:
         revision_id = uuid7()
         source = inherited_source
@@ -63,6 +64,8 @@ class Documents:
         }
         if source:
             evidence["source"] = source
+        if mobile_confirmation is not None:
+            evidence["mobile_confirmation"] = mobile_confirmation
         encoded = (
             json.dumps(evidence, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n"
         ).encode("utf-8")

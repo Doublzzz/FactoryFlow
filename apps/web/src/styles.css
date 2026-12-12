@@ -275,9 +275,12 @@ button:disabled { opacity: .5; }
 .language-selector { width: auto; max-width: 130px; margin: 0; min-height: 36px; font-size: 13px; padding: 5px 8px; flex-shrink: 0; }
 html[lang="en"] .product-brand div > span { white-space: normal; }
 html[lang="en"] .sidebar nav button { white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 600px) {
+@media (max-width: 359px) {
   .workspace-body > .app-header { flex-wrap: wrap; }
-  .app-header .account { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; flex-basis: 100%; }
+  .app-header .account { flex-basis: 100%; }
+}
+@media (max-width: 600px) {
+  .app-header .account { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
   .app-header .account-identity { max-width: none; text-align: right; }
   .language-selector { max-width: 115px; }
   html[lang="en"] .sidebar nav button { font-size: 12px; }
@@ -640,4 +643,20 @@ input[type="file"]::file-selector-button { border: 1px solid #c8d1df; background
   .picked-files .file-picked { flex-direction: row; align-items: center; }
   .picked-files .file-picked img { width: 48px; height: 48px; }
   .picked-files .file-picked > div { flex: 1; }
+}
+
+.intake-totals { margin-bottom: 22px; font-variant-numeric: tabular-nums; }
+.intake-totals p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.intake-totals p:first-child { margin-top: 0; }
+.work-page .entry-line.intake-line-warning { background: #fff9e9; border-top-color: #c89432; box-shadow: inset 3px 0 #c89432; padding-left: 14px; padding-right: 14px; }
+.intake-line-reasons { grid-column: 1 / -1; margin: 0; padding-left: 20px; font-size: 13px; }
+
+.receivable-panel > dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin: 20px 0; }
+.receivable-panel > dl > div { padding: 12px; background: #f3f6fa; border-radius: 6px; min-width: 0; }
+.receivable-panel > dl dt { color: #52627b; font-size: .85rem; margin-bottom: 8px; }
+.receivable-panel > dl dd { margin: 0; overflow-wrap: anywhere; }
+.receivable-panel td small { display: block; overflow-wrap: anywhere; }
+@container line-table (max-width: 762px) {
+  .receivables-list .compact-lines tr, .receivable-panel .compact-lines tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .receivables-list .compact-lines td:last-child, .receivable-panel .compact-lines td:last-child { grid-column: 1 / -1; }
 }

@@ -15,6 +15,7 @@ DecimalText = Annotated[str, Field(min_length=1, max_length=64, strict=True)]
 
 
 class OrderLine(BaseModel):
+    due_date: str | None = None
     model_config = ConfigDict(extra="forbid")
     description: str = Field(default="", max_length=1602)
     item_code: str | None = Field(default=None, max_length=100)
@@ -62,6 +63,7 @@ def check_order_view(payload, view, *, quantity_field):
                 type(line["line_number"]) is not int
                 or line["line_number"] != number
                 or line["description"] != description
+                or line.get("due_date") != source.get("due_date")
                 or line["source_quantity_text"] != source["quantity"]
                 or line["source_unit"] != source["unit"]
                 or line["source_unit_price"] != source["source_unit_price"]

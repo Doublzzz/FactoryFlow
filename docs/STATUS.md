@@ -1,5 +1,15 @@
 # Status / 当前状态
 
+## Source update / 源码更新 — 2026-12-12
+
+当前源码为 `0022_receivables`。已加入订单行交期和客户改单、合并送货、退货与补发、尾数结清、对账倒查、按回复集中核对和应收。只读助手可以先试算未登记的回复，再由人核对、保存。正式结算另行确认，收款以实际记录为准。
+
+The source now includes per-line due dates, amendments, grouped deliveries, returns, replacements, closed remainders, statement tracing, reply estimates, reviewed batch selection and receivables. The default MCP viewer has eleven read-only tools including a daily briefing. An isolated, opt-in synthetic operator adds two order tools. Original intake and [paired chat orders](MOBILE-CHAT-CONFIRM-V2.md#english) are separate connectors.
+
+[合成示例 / Walkthrough](WORKFLOWS.md) · [运行说明 / Local setup](LOCAL-OPERATIONS.md) · [核验范围 / Verification](VERIFICATION.md)
+
+**Windows 仍为 preview.3。** This source revision does not update the existing ZIP or certify a new installation, a particular phone client or factory use. Earlier observations below describe only their dated builds.
+
 ## Source update / 源码更新 — 2026-11-18
 
 The current source includes the 2026-11-17 portable FF + MCP build mode, separate original-order intake and text-only statement-reply checks. Seven default read tools; nine with explicit synthetic order preview/confirmation; intake is a separate one-tool operator connector. Schema remains `0018_purchase_documents`. See [MCP setup](../apps/mcp/README.en.md), [portable instructions](PORTABLE-AI-GUIDE-en.txt) and [verification](VERIFICATION.md).

@@ -25,6 +25,12 @@ def localized_defaults(locale="zh-CN"):
     return settings
 
 
+def source_revisions(delivery):
+    return delivery["revision_id"] or " · ".join(
+        dict.fromkeys(f"{line['order_number']} {line['revision_id']}" for line in delivery["lines"])
+    )
+
+
 def render_delivery(
     delivery: dict,
     layout: dict,
@@ -55,7 +61,7 @@ def render_delivery(
         warning = bool(line.get("quantity_policy", {}).get("warning_codes"))
         values = {
             "index": index,
-            "order_number": delivery["order_number"],
+            "order_number": line.get("order_number") or delivery["order_number"],
             "item_code": line.get("item_code", ""),
             "specification": specification,
             "unit": line.get("source_unit")
@@ -82,6 +88,10 @@ def render_delivery(
         if delivery["status"] == "void"
         else text("有效送货", "Valid delivery")
     )
+    if delivery.get("replaces_delivery_id"):
+        status += text(
+            " · 补发，不重复计款 · 原送货 ", " · Replacement, no additional charge · Original "
+        ) + e(delivery["replaces_delivery_id"])
     reason = (
         f'<div class="void-reason">{text("作废原因：", "Void reason: ")}'
         f"{e(delivery.get('void_reason'))}</div>"
@@ -197,7 +207,7 @@ data-rows-per-page="{settings["rows_per_page"]}" data-blocked="true">
 <span>{date_label}{e(delivery["delivery_date"])}</span><span>{po_label}{e(delivery["order_number"])}</span>
 <span>{text("送货人：", "Delivered by: ")}{e(settings["delivery_person"])}</span></div>
 <div class="trace">{text("送货标识：", "Delivery ID: ")}{e(delivery["id"])}<br>
-{text("来源确认版本：", "Source revision: ")}{e(delivery["revision_id"])}</div></div>
+{text("来源确认版本：", "Source revision: ")}{e(source_revisions(delivery))}</div></div>
 <table><colgroup>{colgroup}</colgroup><thead><tr>{headings}</tr></thead><tbody>{"".join(rows)}</tbody></table>
 <div class="signatures">{signatures}</div>
 <div class="trace document-footer"><div class="footer-note">{e(settings["footer_note"])}</div>

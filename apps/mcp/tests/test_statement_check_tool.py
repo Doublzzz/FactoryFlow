@@ -1,6 +1,7 @@
 """The new tool is read-only and validates the entire bounded fact projection."""
 
 import asyncio
+import json
 from copy import deepcopy
 
 import httpx
@@ -99,9 +100,17 @@ def call(value, args=None, status=200):
     def handler(request):
         calls.append(request)
         if request.url.path == "/api/v1/auth/login":
-            return httpx.Response(200, json={"user": {"role": "viewer"}})
+            return httpx.Response(
+                200, json={"user": {"role": "viewer"}, "csrf_token": "synthetic-only"}
+            )
+        if args and args.get("reply_text"):
+            assert request.method == "POST" and not request.url.query
+            assert request.headers["X-CSRF-Token"] == "synthetic-only"
+            assert request.url.path == f"/api/v1/statements/{uid(1)}/reply-estimate"
+            return httpx.Response(status, json=value)
         assert request.method == "GET"
-        assert request.url.path == f"/api/v1/statements/{uid(1)}/check-context"
+        endpoint = "reply-preview" if args and args.get("preview_reply") else "check-context"
+        assert request.url.path == f"/api/v1/statements/{uid(1)}/{endpoint}"
         return httpx.Response(status, json=value)
 
     server = create_server(
@@ -196,3 +205,112 @@ def test_foreign_context_and_missing_feedback_are_rejected():
 def test_missing_statement_is_distinct_from_missing_server_endpoint(body, expected):
     result, _ = call(body, status=404)
     assert result.is_error and expected in str(result.content)
+
+
+def proposal():
+    source = context()["lines"][0]["source"]
+    return dict(
+        statement_id=uid(1),
+        sent_id=uid(8),
+        feedback_id=uid(3),
+        expected_version=1,
+        currency="CNY",
+        status="ready",
+        original_total="25.00",
+        total_difference="5.00",
+        calculation=context()["calculation"]
+        | {"total": "20.00", "priced_subtotal": "20.00", "tax_base": "20.00"},
+        held_quantity=None,
+        held_unit=None,
+        token="never pass to model",
+        lines=[
+            dict(
+                delivery_id=uid(4),
+                order_line_id=uid(5),
+                external_document_number="SYN-DEL",
+                source=source,
+                quantity="10",
+                unit_price="2.50",
+                approved_quantity="8",
+                review_quantity="2",
+                approved_amount="20.00",
+                quote="Hold 2 PCS",
+            )
+        ],
+    )
+
+
+def test_reply_explicit_summary_only_over_get():
+    args = {"statement_id": uid(1), "feedback_id": uid(3), "preview_reply": True}
+    result, requests = call(proposal(), args)
+    assert not result.is_error
+    detail = result.structured_content["proposal"]
+    assert detail["full_count"] == 0 and detail["exceptions"][0]["review_quantity"] == "2"
+    assert "token" not in detail and "lines" not in detail
+    assert [r.method for r in requests] == ["POST", "GET"]
+    p = proposal() | dict(
+        status="choose_source",
+        choices=[
+            dict(context()["lines"][0]["source"], external_document_number="SYN-DEL", quantity="10")
+        ],
+        lines=[],
+        held_quantity="2",
+        held_unit="PCS",
+        calculation=None,
+        total_difference=None,
+        token=None,
+    )
+    choice, _ = call(p, args)
+    assert choice.structured_content["proposal"]["status"] == "choose_source"
+    assert choice.structured_content["proposal"]["choices"][0]["source_ref"] == f"{uid(4)}/{uid(5)}"
+    for bad in ([], p["choices"] * 2, [p["choices"][0] | {"quantity": "1"}]):
+        assert call(p | {"choices": bad}, args)[0].is_error
+    assigned, requests = call(proposal(), args | {"source_ref": f"{uid(4)}/{uid(5)}"})
+    assert not assigned.is_error and requests[-1].url.params["delivery_id"] == uid(4)
+    for change in [
+        {"total_difference": "3.00"},
+        {"statement_id": uid(9)},
+        {"feedback_id": uid(2)},
+        {"lines": []},
+    ]:
+        assert call(proposal() | change, args)[0].is_error
+    for change in [{"review_quantity": "3"}, {"quantity": 10}, {"delivery_id": uid(9)}]:
+        value = proposal()
+        value["lines"][0].update(change)
+        assert call(value, args)[0].is_error
+    mismatch, _ = call({"code": "STATEMENT_REPLY_UNCLEAR"}, args, 409)
+    assert mismatch.is_error and "STATEMENT_REPLY_UNCLEAR" in str(mismatch.content)
+
+
+def test_unsaved_quote_is_a_body_only_calculation_without_confirmation_data():
+    text = "Hold 2 PCS. All other items approved."
+    args = dict(statement_id=uid(1), preview_reply=True, reply_text=text)
+    response = proposal()
+    response.pop("feedback_id")
+    response.pop("token")
+    result, trace = call(response, args)
+    assert not result.is_error
+    plan = result.structured_content["proposal"]
+    assert plan["unsaved"] and "feedback_id" not in plan and "token" not in plan
+    assert plan["total_difference"] == "5.00"
+    assert len(trace) == 2 and json.loads(trace[1].content) == {"reply_text": text}
+    assert text not in str(trace[1].url) and "idempotency-key" not in trace[1].headers
+    result, trace = call(response, args | {"source_ref": f"{uid(4)}/{uid(5)}"})
+    assert not result.is_error
+    assert json.loads(trace[1].content) == dict(
+        reply_text=text, delivery_id=uid(4), order_line_id=uid(5)
+    )
+    for bad in (
+        args | {"feedback_id": uid(3)},
+        args | {"preview_reply": False},
+        args | {"reply_text": "  "},
+        args | {"cursor": uid(7)},
+    ):
+        result, trace = call(response, bad)
+        assert result.is_error and not trace
+    for bad in (
+        response | {"token": "not-allowed"},
+        response | {"feedback_id": uid(3)},
+        response | {"lines": [response["lines"][0] | {"quote": "all fine"}]},
+    ):
+        assert call(bad, args)[0].is_error

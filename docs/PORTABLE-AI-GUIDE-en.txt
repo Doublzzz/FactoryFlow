@@ -14,6 +14,16 @@ In FF, refresh Order sources and stop on the pending row. An identical resend re
 If original bytes are unavailable, attach the file again. Report failed recognition or unknown readback
 as such. Copy the clean ZIP and synthetic samples for another PC, then create that PC's own connection.
 
+Confirmation in chat uses a separate paired connector. An FF administrator enables it in Order intake.
+The client keeps the private order and reply files separate, bound to the actual task. Never paste keys
+in a chat. Start app/runtime/mcp/python.exe with these arguments for a paired client:
+-I -B -X utf8 -m factoryflow_mcp.chat_orders --config <order-config> --client-relay-file <reply-config>
+In the receiving task, call factoryflow_chat_find_customers with a known test customer in q and
+check_reply=true. Verify the customer ID. A paired reply_status only verifies the active credential pair.
+If the status is missing or the customer differs, check the active package and task. An independent
+host callback requires its own check. Show the complete current card before requesting human approval.
+For an unknown result check the receipt first. Never reuse a test pairing for day-to-day work.
+
 Requires Windows 10 1903+ / Windows 11 x64 and Chrome or modern Edge.
 No Codex, system Python, Node, separate PostgreSQL installation, or installer is needed.
 
@@ -36,7 +46,16 @@ contains no password/key. Tick the checkbox only for a verified synthetic-only d
 Copy the configuration into your desktop MCP client. Keep existing connector entries.
 For split fields, use stdio; copy command and each args element separately, with no extra quotes.
 The command uses app/runtime/mcp/python.exe from this bundle. No npm/uvx/install step is needed.
-Clients start the MCP subprocess themselves; FF must already be running. Expect seven read tools.
+Clients start the MCP subprocess themselves; FF must already be running. Expect eleven read-only tools with the matching backend.
+Use factoryflow_daily_briefing with the local business date for due deliveries, finished-goods
+shortfalls and unpaid balances. Balances without agreed due dates are shown separately.
+Use factoryflow_open_orders with the local as_of date. For stock coverage on a particular
+day, pass its ISO date as due_on to factoryflow_delivery_stock_check. A quantity in
+factoryflow_propose_order_change is a new order-line total. Its link only opens a proposal.
+A person reviews the source request and confirms the change in FF.
+Select the customer and original Excel export in Statements, or pass the file SHA-256
+or export ID to factoryflow_statement_trace. Select the relevant source line before asking
+factoryflow_statement_check_context for the linked reply. Settlement does not prove payment.
 Client AI accounts/keys/billing are separate from the FF page's DeepSeek configuration.
 
 Doubao desktop Work: create a Work task, initialize Local Computer, then

@@ -74,7 +74,7 @@ async def run(root):
     evidence = {}
     async with Client(parameters(root), read_timeout_seconds=30) as client:
         listing = await client.list_tools()
-        assert len(listing.tools) == 7
+        assert len(listing.tools) == 11
         assert all(tool.annotations.read_only_hint for tool in listing.tools)
         customers = await call(
             client, "factoryflow_find_customers", {"name": "SYN-MCP", "limit": 1}
@@ -98,7 +98,7 @@ async def run(root):
 
     async with Client(parameters(root, writer=True), read_timeout_seconds=30) as client:
         listing = await client.list_tools()
-        assert len(listing.tools) == 9
+        assert len(listing.tools) == 13
         prepared = await call(
             client,
             "factoryflow_prepare_order",

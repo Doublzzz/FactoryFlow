@@ -16,3 +16,7 @@ class StatementDeliveryEffects:
             self.repository.update(actor, identifier, current)
             self.repository.event(actor, identifier, "source_void", reason)
             self.journal.audit(actor, "statement.source_void", identifier)
+
+    def claimed(self, actor, delivery_id, line_id):
+        key = (str(delivery_id), str(line_id))
+        return self.repository.allocated(actor, [key]).get(key, 0)

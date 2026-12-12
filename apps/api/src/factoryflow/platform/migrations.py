@@ -16,6 +16,8 @@ def upgrade_database(engine, repository_root: Path, runtime_role: str = "ff_runt
         command.upgrade(config, "head")
         conn.execute(text("REVOKE CREATE ON SCHEMA public FROM PUBLIC"))
         conn.execute(text("GRANT USAGE ON SCHEMA public TO ff_runtime"))
+        conn.execute(text("GRANT INSERT,UPDATE ON receivables TO ff_runtime"))
+        conn.execute(text("GRANT INSERT ON receivable_entries TO ff_runtime"))
         conn.execute(text("GRANT SELECT ON ALL TABLES IN SCHEMA public TO ff_runtime"))
         conn.execute(
             text(
@@ -27,7 +29,13 @@ def upgrade_database(engine, repository_root: Path, runtime_role: str = "ff_runt
         )
         conn.execute(text("GRANT UPDATE ON users,orders TO ff_runtime"))
         conn.execute(text("GRANT UPDATE(delivered_quantity) ON order_lines TO ff_runtime"))
-        conn.execute(text("GRANT UPDATE(material_id) ON order_lines TO ff_runtime"))
+        conn.execute(
+            text(
+                "GRANT UPDATE(material_id,quantity,due_date,short_closed_quantity) "
+                "ON order_lines TO ff_runtime"
+            )
+        )
+        conn.execute(text("GRANT INSERT ON order_amendments TO ff_runtime"))
         conn.execute(text("GRANT INSERT ON materials,customer_material_codes TO ff_runtime"))
         conn.execute(
             text("GRANT INSERT,UPDATE ON suppliers,purchase_orders,purchase_receipts TO ff_runtime")
@@ -60,6 +68,9 @@ def upgrade_database(engine, repository_root: Path, runtime_role: str = "ff_runt
         conn.execute(text("GRANT USAGE,SELECT ON SEQUENCE material_code_seq TO ff_runtime"))
         conn.execute(
             text("GRANT UPDATE(status,version,void_reason,voided_at) ON deliveries TO ff_runtime")
+        )
+        conn.execute(
+            text("GRANT INSERT ON fulfillment_adjustments,fulfillment_reversals TO ff_runtime")
         )
         conn.execute(text("GRANT DELETE ON sessions TO ff_runtime"))
         conn.execute(

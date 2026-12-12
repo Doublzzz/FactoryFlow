@@ -1,6 +1,8 @@
 import { getLocale, msg, type Locale, type UiMessage } from "./i18n";
 import { createFactoryFlowClient, type components } from "@factoryflow/api-client";
 
+export type Receivable = components["schemas"]["ReceivableDetail"];
+export type ReceivableEntryInput = components["schemas"]["ReceivableEntryInput"];
 export type Schemas = components["schemas"];
 export type ArchiveSettings = Schemas["ArchiveSettings"];
 export type ArchiveSource = Schemas["ArchiveSource"];
@@ -53,6 +55,9 @@ export type DeliveryLayoutConfig = Schemas["DeliveryLayoutConfig"];
 export type Extraction = Schemas["ExtractionDetail"];
 export type SourceSummary = Schemas["SourceSummary"];
 
+export type ChatOrderSettings = Schemas["Setting"];
+export type ChatOrderCredentials = Schemas["Issued"];
+
 const client = createFactoryFlowClient();
 let csrfToken = "";
 export const setCSRF = (value: string) => { csrfToken = value; };
@@ -71,7 +76,22 @@ function value<T>(result: { data?: T; error?: unknown; response: Response }): T 
 }
 
 const serviceErrors: Record<string, string> = {
+  "ORDER_AMENDMENT_CONFIRMATION_REQUIRED": "请先明确确认本次客户改单。",
+  "ORDER_AMENDMENT_BELOW_FULFILLED": "新数量不能低于已交与已结清之和。",
+  "ORDER_AMENDMENT_NO_CHANGE": "本次数量和交期没有变化。",
+  "RECEIVABLE_NOT_FOUND": "未找到该客户的正式应收，请刷新。",
+  "RECEIVABLE_NOT_FORMAL": "只有正式结算才能登记收款。",
+  "RECEIVABLE_TERMS_FIXED": "到期与条款快照已固定。",
+  "RECEIVABLE_AMOUNT_INVALID": "金额须大于零，最多两位小数。",
+  "RECEIVABLE_REVERSAL_INVALID": "原记录不匹配或已经作废，请刷新核对。",
+  "RECEIVABLE_REFUND_DEPENDENCY": "已有实退，请先核对退款，不能作废这笔收款。",
+  "RECEIVABLE_OVERPAYMENT": "收款超过当前剩余应收，请核对。",
+  "RECEIVABLE_REFUND_EXCEEDED": "实退超过有效收款余额，请核对。",
+  "RECEIVABLE_INVOICE_EXCEEDED": "开票超过尚未开票的结算金额，请核对。",
+
   "STATEMENT_CHECK_TOO_LARGE": "本次资料超过检查范围，请缩小明细或回复范围后再试。",
+  "STATEMENT_TRACE_NOT_FOUND": "尚无这条来源的对账追溯记录。反馈未登记时无法还原。",
+  "STATEMENT_TRACE_TOO_LARGE": "回查记录较多，请使用完整来源回查索引或联系管理员核对。",
   "STATEMENT_CHECK_STALE": "资料已变化，这份结果已过期。请刷新后重新检查。",
   "STATEMENT_CHECK_TEXT_REQUIRED": "文字不足，请先补充客户原话。",
   "STATEMENT_AI_NOT_CONFIGURED": "本机尚未配置 AI 检查，可继续人工对账。",
@@ -166,6 +186,19 @@ const serviceErrors: Record<string, string> = {
   "IDEMPOTENCY_CONFLICT": "这次提交的内容已变化，请重新核对后提交。",
   "UNIT_REQUIRES_INTEGER_QUANTITY": "该单位的数量必须是整数。",
   "QUANTITY_INVALID_FORMAT": "数量须为非负十进制文本，最多三位小数。",
+  "DELIVERY_HAS_REPLACEMENTS": "这张送货单有有效补发，请先核对补发记录。",
+  "DELIVERY_HAS_RETURNS": "这张送货单有有效退货，不能直接作废。",
+  "REPLACEMENT_SOURCE_INVALID": "请选择有效的普通送货，补发日期不能早于原送货。",
+  "REPLACEMENT_EXCEEDS_SOURCE": "累计补发不能超过原送货行数量，请核对补发记录。",
+  "DELIVERY_KIND_MISMATCH": "送货类型不一致，请重新读取送货单。",
+  "RETURN_SOURCE_INVALID": "请选择有效的普通送货，退货日期不能早于原送货。",
+  "RETURN_EXCEEDS_DELIVERY": "累计退货不能超过原送货数量。",
+  "RETURN_HAS_STATEMENT_CLAIMS": "这部分数量已对账或待核，请先核对相关对账单。",
+  "RETURN_STOCK_UNTRACKED": "原送货没有扣减库存，请按待检登记。",
+  "RETURN_STOCK_CONSUMED": "这笔回库的库存已用掉，不能直接撤回。",
+  "REVERSAL_PREDATES_SOURCE": "撤回日期不能早于原记录。",
+  "ADJUSTMENT_ALREADY_REVERSED": "这笔记录已撤回，请刷新后核对。",
+  "ADJUSTMENT_NOT_FOUND": "找不到这笔记录，请重新读取。",
   "DELIVERY_EXCEEDS_REMAINING": "本次送货数量超过未交数量，请刷新订单后核对。",
   "DELIVERY_SOURCE_CONFLICT": "送货来源已变化或不属于当前订单，请刷新后核对。",
   "DELIVERY_INVALID_LINES": "请选择不同的订单明细，送货数量必须大于零。",
@@ -203,6 +236,9 @@ const serviceErrors: Record<string, string> = {
   "STATEMENT_LIFECYCLE_NOT_FOUND": "找不到对应的认可、分配或待核对记录。",
   "STATEMENT_EVIDENCE_MISMATCH": "确认依据与当前客户、来源或发送版本不一致，请重新核对。",
   "STATEMENT_PREVIEW_STALE": "预览后记录已有变化，请重新预览并核对影响。",
+  "STATEMENT_REPLY_UNCLEAR": "客户回复中没有明确的认可范围或数量。请核实原话和附件，逐项处理。",
+  "STATEMENT_REPLY_MANUAL": "这张单暂不能整批处理。请核对发送版本、已处理明细和费用，逐项登记。",
+  "STATEMENT_REPLY_CONFIRMATION_REQUIRED": "请先核对客户原话、送货明细和金额，再确认选入本期。",
   "STATEMENT_QUANTITY_REQUIRED": "本次数量必须大于零。",
   "STATEMENT_PRICE_REQUIRED": "请填写人工确认的单价。",
   "STATEMENT_TARGET_MISMATCH": "认可的目标期间与本单不同，请先明确归期。",
@@ -250,6 +286,13 @@ export function message(error: unknown): UiMessage {
 }
 
 export const api = {
+  receivables: (customer_id: string, currency: "CNY" | "USD", cursor?: string) => client.GET("/api/v1/receivables", { ...options(), params: { query: { customer_id, currency, ...(cursor ? { cursor } : {}), limit: 50 } } }).then(value),
+  receivable: (statement_id: string) => client.GET("/api/v1/receivables/{statement_id}", { ...options(), params: { path: { statement_id } } }).then(value),
+  receivableTerms: (statement_id: string, body: Schemas["PaymentTermsInput"], key: string) => client.POST("/api/v1/receivables/{statement_id}/terms", { ...options(), params: { path: { statement_id }, header: { "Idempotency-Key": key } }, body }).then(value),
+  receivableEntry: (statement_id: string, action: "receipt" | "refund" | "invoice" | "void" | "invoice_cancel", body: ReceivableEntryInput, key: string) => client.POST("/api/v1/receivables/{statement_id}/entries/{action}", { ...options(), params: { path: { statement_id, action }, header: { "Idempotency-Key": key } }, body }).then(value),
+  chatOrderSettings: () => client.GET("/api/v1/chat-orders/settings", { ...options(), cache: "no-store" }).then(value),
+  enableChatOrders: (regenerate = false) => client.POST("/api/v1/chat-orders/settings/enable", { ...options(), cache: "no-store", body: { regenerate } }).then(value),
+  disableChatOrders: () => client.POST("/api/v1/chat-orders/settings/disable", options()).then(value),
   productionOrders: (q = "", offset = 0, order_id?: string) => client.GET("/api/v1/production-orders", { ...options(), params: { query: { q, offset, limit: 50, ...(order_id ? { order_id } : {}) } } }).then(value),
   productionOrder: (production_id: string) => client.GET("/api/v1/production-orders/{production_id}", { ...options(), params: { path: { production_id } } }).then(value),
   createProduction: (body: Schemas["ProductionInput"], key: string) => client.POST("/api/v1/production-orders", { ...commandOptions(key), body }).then(value),
@@ -295,6 +338,10 @@ export const api = {
   linkOrderMaterials: (order_id: string, body: Schemas["OrderMaterialLinksInput"], key: string) => client.POST("/api/v1/orders/{order_id}/material-links", { ...options(), params: { path: { order_id }, header: { "Idempotency-Key": key } }, body }).then(value),
   recordStatementSent: (statement_id: string, body: Schemas["SentInput"], key: string) => client.POST("/api/v1/statements/{statement_id}/sent", { ...options(), params: { path: { statement_id }, header: { "Idempotency-Key": key } }, body }).then(value),
   recordStatementFeedback: (statement_id: string, body: Schemas["FeedbackInput"], key: string) => client.POST("/api/v1/statements/{statement_id}/feedback", { ...options(), params: { path: { statement_id }, header: { "Idempotency-Key": key } }, body }).then(value),
+  previewStatementReply: (statement_id: string, feedback_id: string, source?: { delivery_id: string; order_line_id: string }) =>
+    client.GET("/api/v1/statements/{statement_id}/reply-preview", { ...options(), params: { path: { statement_id }, query: { feedback_id, ...(source && { delivery_id: source.delivery_id, order_line_id: source.order_line_id }) } } }).then(value),
+  applyStatementReply: (statement_id: string, body: Schemas["ApplyStatementReplyInput"], key: string) =>
+    client.POST("/api/v1/statements/{statement_id}/apply-reply", { ...options(), params: { path: { statement_id }, header: { "Idempotency-Key": key } }, body }).then(value),
   approveStatement: (statement_id: string, body: Schemas["ApproveInput"], key: string) => client.POST("/api/v1/statements/{statement_id}/approve", { ...options(), params: { path: { statement_id }, header: { "Idempotency-Key": key } }, body }).then(value),
   reviewStatement: (statement_id: string, body: Schemas["ReviewInput"], key: string) => client.POST("/api/v1/statements/{statement_id}/review", { ...options(), params: { path: { statement_id }, header: { "Idempotency-Key": key } }, body }).then(value),
   claimStatementReview: (statement_id: string, body: Schemas["ClaimReviewInput"], key: string) => client.POST("/api/v1/statements/{statement_id}/claim-review", { ...options(), params: { path: { statement_id }, header: { "Idempotency-Key": key } }, body }).then(value),
@@ -309,6 +356,9 @@ export const api = {
   previewApprovalCorrection: (approval_id: string, body: Schemas["CorrectApprovalPreviewInput"]) => client.POST("/api/v1/statement-approvals/{approval_id}/correct-preview", { ...options(), params: { path: { approval_id } }, body }).then(value),
   previewSettlementCorrection: (statement_id: string, body: Schemas["CorrectSettlementPreviewInput"]) => client.POST("/api/v1/statements/{statement_id}/correction-preview", { ...options(), params: { path: { statement_id } }, body }).then(value),
   statementLifecycle: (statement_id: string) => client.GET("/api/v1/statements/{statement_id}/lifecycle", { ...options(), params: { path: { statement_id } } }).then(value),
+  searchStatementTrace: (customer_id: string, search: { query: string } | { file_sha256: string }) =>
+    client.GET("/api/v1/statement-trace", { ...options(), params: { query: { customer_id, ...search } } }).then(value),
+  statementTrace: (customer_id: string, delivery_id: string, order_line_id: string) => client.GET("/api/v1/statement-trace/source", { ...options(), params: { query: { customer_id, delivery_id, order_line_id } } }).then(value),
   statementCheckContext: (statement_id: string, feedback_id: string) => client.GET("/api/v1/statements/{statement_id}/check-context", { ...options(), params: { path: { statement_id }, query: { feedback_id } } }).then(value),
   checkStatementReply: (statement_id: string, body: Schemas["StatementCheckInput"]) => client.POST("/api/v1/statements/{statement_id}/ai-check", { ...options(), signal: AbortSignal.timeout(55000), params: { path: { statement_id } }, body }).then(value),
   statementApprovals: (customer_id: string, cursor?: string) => client.GET("/api/v1/statement-approvals", { ...options(), params: { query: { customer_id, ...(cursor ? { cursor } : {}), limit: 50 } } }).then(value),
@@ -376,6 +426,13 @@ export const api = {
   previewPurchaseSheet: (extraction_id: string, body: Schemas["PurchaseSheetMapping"]) => client.POST("/api/v1/extractions/{extraction_id}/purchase-preview", { ...options(), params: { path: { extraction_id } }, body }).then(value),
   extract: (source_id: string, key: string) => client.POST("/api/v1/sources/{source_id}/extractions", { ...commandOptions(key), signal: AbortSignal.timeout(110000), params: { path: { source_id }, header: { "Idempotency-Key": key } } }).then(value),
   extraction: (extraction_id: string) => client.GET("/api/v1/extractions/{extraction_id}", { ...options(), params: { path: { extraction_id } } }).then(value),
+  shortClosures: (order_id: string) => client.GET("/api/v1/orders/{order_id}/short-closures", { ...options(), params: { path: { order_id } } }).then(value),
+  shortClose: (order_id: string, body: Schemas["ShortClosureInput"], key: string) => client.POST("/api/v1/orders/{order_id}/short-closures", { ...options(), body, params: { path: { order_id }, header: { "Idempotency-Key": key } } }).then(value),
+  customerReturns: (delivery_id: string) => client.GET("/api/v1/deliveries/{delivery_id}/returns", { ...options(), params: { path: { delivery_id } } }).then(value),
+  customerReturn: (delivery_id: string, body: Schemas["CustomerReturnInput"], key: string) => client.POST("/api/v1/deliveries/{delivery_id}/returns", { ...options(), body, params: { path: { delivery_id }, header: { "Idempotency-Key": key } } }).then(value),
+  replaceDelivery: (delivery_id: string, body: Schemas["ReplacementInput"], key: string) => client.POST("/api/v1/deliveries/{delivery_id}/replacements", { ...options(), body, params: { path: { delivery_id }, header: { "Idempotency-Key": key } } }).then(value),
+  reverseFulfillment: (adjustment_id: string, body: Schemas["AdjustmentReason"], key: string) => client.POST("/api/v1/fulfillment-adjustments/{adjustment_id}/reverse", { ...options(), body, params: { path: { adjustment_id }, header: { "Idempotency-Key": key } } }).then(value),
+  voidReplacement: (delivery_id: string, expected_version: number, reason: string, key: string) => client.POST("/api/v1/deliveries/{delivery_id}/void-replacement", { ...options(), params: { path: { delivery_id }, header: { "Idempotency-Key": key } }, body: { expected_version, reason } }).then(value),
   createDelivery: (body: DeliveryInput, key: string) => client.POST("/api/v1/deliveries", { ...commandOptions(key), body }).then(value),
   deliveries: (customer_id?: string, cursor?: string) => client.GET("/api/v1/deliveries", { ...options(), params: { query: { ...(customer_id ? { customer_id } : {}), ...(cursor ? { cursor } : {}), limit: 50 } } }).then(value),
   delivery: (delivery_id: string) => client.GET("/api/v1/deliveries/{delivery_id}", { ...options(), params: { path: { delivery_id } } }).then(value),
@@ -388,14 +445,17 @@ export const api = {
   },
   customers: () => client.GET("/api/v1/customers", options()).then(value),
   createCustomer: (full_name: string, key: string) => client.POST("/api/v1/customers", { ...commandOptions(key), body: { full_name } }).then(value),
-  openLines: (customer_id?: string, cursor?: string, status: "active" | "deleted" = "active") => client.GET("/api/v1/orders/open-lines", {
-    ...options(), params: { query: { ...(customer_id ? { customer_id } : {}), ...(cursor ? { cursor } : {}), status, limit: 50 } },
+  openLines: (customer_id?: string, cursor?: string, status: "active" | "all" | "deleted" = "active", due_filter: "all" | "overdue" | "today" | "next7" | "undated" = "all", sort: "newest" | "due_date" = "newest", as_of?: string, due_on?: string) => client.GET("/api/v1/orders/open-lines", {
+    ...options(), params: { query: { ...(customer_id ? { customer_id } : {}), ...(cursor ? { cursor } : {}), status, limit: 50, due_filter, sort, ...(as_of ? { as_of } : {}), ...(due_on ? { due_on } : {}) } },
   }).then(value),
   detail: (order_id: string) => client.GET("/api/v1/orders/{order_id}", { ...options(), params: { path: { order_id } } }).then(value),
   preview: (body: OrderInput) => client.POST("/api/v1/orders/preview", { ...options(), body }).then(value),
   confirm: (body: OrderInput, key: string) => client.POST("/api/v1/orders", { ...commandOptions(key), body }).then(value),
   revise: (order_id: string, body: OrderInput, expected_version: number, reason: string, key: string) => client.POST("/api/v1/orders/{order_id}/revisions", {
     ...options(), params: { path: { order_id }, header: { "Idempotency-Key": key } }, body: { order: body, expected_version, reason },
+  }).then(value),
+  amendOrder: (order_id: string, body: Schemas["OrderAmendmentInput"], key: string) => client.POST("/api/v1/orders/{order_id}/amendments", {
+    ...options(), params: { path: { order_id }, header: { "Idempotency-Key": key } }, body,
   }).then(value),
   changeStatus: (order_id: string, target: "active" | "deleted", expected_version: number, reason: string, key: string) => target === "deleted"
     ? client.POST("/api/v1/orders/{order_id}/delete", { ...options(), params: { path: { order_id }, header: { "Idempotency-Key": key } }, body: { expected_version, reason } }).then(value)

@@ -90,3 +90,30 @@ class InventoryDeliveryEffects:
                 order_line_id=original["order_line_id"],
                 reverses_id=original["id"],
             )
+
+    def on_return(self, actor, action, inventory, *, reverse=False):
+        if not action["restock"]:
+            return
+        if not inventory or inventory["state"] != "tracked":
+            raise BusinessError("RETURN_STOCK_UNTRACKED", 409)
+        material_id = inventory["material_id"]
+        account = self.inventory.account(actor, material_id, lock=True)
+        if not account or account["canonical_unit"] != inventory["canonical_unit"]:
+            raise BusinessError("INVENTORY_UNIT_MISMATCH", 409)
+        quantity = Decimal(action["quantity"])
+        delta = -quantity if reverse else quantity
+        balance = Decimal(account["balance"]) + delta
+        validate_range(delta, balance)
+        if reverse and balance < 0:
+            raise BusinessError("RETURN_STOCK_CONSUMED", 409)
+        details = action["reversal"] if reverse else action
+        self.inventory.append(
+            actor,
+            material_id,
+            "customer_return_void" if reverse else "customer_return",
+            delta,
+            date.fromisoformat(details["business_date"]),
+            reason=details["reason"],
+            customer_return_id=action["id"],
+            reverses_id=self.inventory.return_movement(actor, action["id"]) if reverse else None,
+        )

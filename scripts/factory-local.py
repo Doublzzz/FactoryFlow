@@ -415,6 +415,10 @@ def environment(root):
         password=state["runtime_password"],
     )
     key = direct(BASE / "private/deepseek-api-key.txt")
+    policy_path = direct(BASE / "chat-order-policy.json")
+    policy = read(policy_path) if policy_path.exists() else {}
+    if not isinstance(policy, dict) or policy.keys() - {"chat_require_single_source_confirmation"}:
+        raise LocalError("CHAT_SINGLE_SOURCE_CONFIGURATION_INVALID")
     return Settings(
         runtime_url.render_as_string(hide_password=False),
         root / "objects",
@@ -423,6 +427,9 @@ def environment(root):
         archive_root=root / "archives",
         statement_ai_key_file=key if key.is_file() else None,
         statement_ai_evidence_root=root / "ai-evidence" if key.is_file() else None,
+        chat_require_single_source_confirmation=policy.get(
+            "chat_require_single_source_confirmation", False
+        ),
     ), state
 
 
@@ -507,6 +514,7 @@ def start(root):
             [
                 sys.executable,
                 "-I",
+                "-B",
                 str(SCRIPT),
                 "serve",
                 "--root",

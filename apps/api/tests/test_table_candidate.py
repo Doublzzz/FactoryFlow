@@ -1316,3 +1316,35 @@ def test_token_cannot_move_a_wide_specification_block_into_quantity():
         )
         is word
     )
+
+
+def test_per_line_due_date_column_is_retained_without_changing_source():
+    layout = page(
+        [
+            [
+                (40, 60, "料号"),
+                (200, 80, "品名"),
+                (400, 40, "数量"),
+                (500, 40, "单位"),
+                (600, 100, "交期"),
+            ],
+            [
+                (40, 60, "SYN-A"),
+                (200, 80, "合成材料"),
+                (400, 40, "360"),
+                (500, 40, "PCS"),
+                (600, 100, "2026/12/15"),
+            ],
+            [
+                (40, 60, "SYN-A"),
+                (200, 80, "合成材料"),
+                (400, 40, "240"),
+                (500, 40, "PCS"),
+                (600, 100, "2026-12-22"),
+            ],
+        ]
+    )
+    before = deepcopy(layout)
+    result = extract(layout)
+    assert [row["due_date"] for row in result] == ["2026-12-15", "2026-12-22"]
+    assert layout == before

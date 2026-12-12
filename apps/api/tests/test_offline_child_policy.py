@@ -15,6 +15,7 @@ def test_windows_audit_command_line_allows_only_owned_ocr_worker():
     spec.loader.exec_module(module)
     command = [
         sys.executable,
+        "-B",
         "-m",
         "factoryflow.modules.documents.adapters.ocr_worker",
         str(Path(tempfile.gettempdir()) / "factoryflow-ocr-synthetic"),
@@ -24,4 +25,5 @@ def test_windows_audit_command_line_allows_only_owned_ocr_worker():
     assert module.allowed_ocr_process(sys.executable, command)
     assert not module.allowed_ocr_process(None, [sys.executable, "-c", "print('synthetic')"])
     assert not module.allowed_ocr_process(None, command + ["extra"])
-    assert not module.allowed_ocr_process(None, command[:3] + [str(ROOT), "image/png"])
+    assert not module.allowed_ocr_process(None, command[:4] + [str(ROOT), "image/png"])
+    assert not module.allowed_ocr_process(None, command[:1] + command[2:])

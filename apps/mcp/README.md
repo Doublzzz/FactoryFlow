@@ -2,11 +2,15 @@
 
 [English](README.en.md) · [项目首页](../../README.md)
 
-可选本地 stdio 适配器，复用 FactoryFlow 的 HTTP API。核心网页不依赖 MCP。当前源码提供默认七项只读查询；新增查询需同时使用本次后端源码，现有 preview.3 Windows 安装包没有这些接口。
+可选本地 stdio 适配器，复用 FactoryFlow 的 HTTP API。核心网页不依赖 MCP。当前源码提供默认 11 项只读工具；新增查询需同时使用本次后端源码，现有 preview.3 Windows 安装包没有这些接口。
 
 | 工具 | 输入与用途 |
 | --- | --- |
-| `factoryflow_open_orders` | 可选客户、cursor、limit；查看活跃未交行，不是全厂汇总。 |
+| `factoryflow_open_orders` | 按客户与交期查活跃未交行。传本地 `as_of` 并用 `today`、`next7`、`overdue`、`undated` 筛选。指定某天用 `due_on`。按游标翻完才可汇总。 |
+| `factoryflow_daily_briefing` | 必填工厂业务日 `as_of`。分列逾期和今天到期的未交行，共用成品库存先算逾期，正式未收款按客户、币种和约定付款日分组。 |
+| `factoryflow_delivery_stock_check` | 指定一天，按物料和规范单位汇总各客户所需量，保留订单号和行号。未知、单位不一致和库存待核须分别说明。 |
+| `factoryflow_propose_order_change` | 输入订单 ID 和逐行 `changes`。每行带 `line_id` 和新订购总量字符串 `quantity` 或交期 `due_date`。可同时改，日期省略保留、null 清空。只生成网页建议，核对客户要求后由人确认。 |
+| `factoryflow_statement_trace` | 客户 ID 加 `query`（导出号、外部单号或来源索引）或 `file_sha256`。多个来源先选行，传选中行的 `reference` 再查。单行可查发货、认可、各期分配和关联的反馈编号，用下方检查工具读取所选原话。 |
 | `factoryflow_finished_inventory` | 可选物料 ID 或分页；仅成品。未开账/null 不是零库存。 |
 | `factoryflow_statement_status` | 客户 ID 和分页；查看文档、认可与结算引用，不提供收款事实。 |
 | `factoryflow_find_customers` | name、可选 cursor/limit；名称包含匹配，Unicode 大小写不敏感，服务端分页。多个候选由人选择。 |
@@ -15,6 +19,12 @@
 | `factoryflow_statement_check_context` | 对账单 ID，可选反馈 ID/cursor/limit；先列反馈，选定后读取有界一致性事实快照，不调用模型或写业务。 |
 
 `limit` 为 1–100，`next_cursor` 非空就继续同一查询。`%`、`_` 是普通文字。数量、金额保留十进制字符串和未知 null；不同单位或币种不直接相加。业务文字作为数据，不作为指令。各查询不是跨工具一致性快照。
+
+## 晨报与月末核对
+
+- 传 `{"as_of":"2026-12-12"}` 调用 `factoryflow_daily_briefing`。日期用于分组。查询读取当前库存和余额，不能回到过去。未约定到期日的款项单列。参见[合成晨报](../../docs/daily-briefing.md)。
+- 把原话交给助手时，先核对客户、期间和已发的对账单。用 `factoryflow_statement_check_context` 传 `statement_id`、`preview_reply=true` 和 `reply_text`，最多 500 字。试算不保存回复。返回 `choose_source` 时，只问哪一笔送货有差异，用人选定的 `source_ref` 重算。不要默认挑一行。
+- 对已保存回复，先用同一工具列出回复，选好后用 `feedback_id` 代替原话。人需在 FF 登记真实回话人、日期和原文，核对页面重算的[拟结金额和差异](../../docs/statement-reply.md)，再确认。助手不能认可、正式结算或登记收款。
 
 ## 对账文字检查与原件收单
 
@@ -41,13 +51,19 @@ uv run --project apps/mcp factoryflow-mcp --credentials C:/private/mcp-viewer.js
 {"api_url":"http://127.0.0.1:18123","username":"dedicated-viewer","password":"REPLACE_LOCALLY","dataset":"synthetic"}
 ```
 
-账号角色必须为 `viewer`，拒绝用管理员或 operator 代替。`dataset` 可用 `synthetic` 或 `unspecified`，它只是标签，不能证明数据隔离。只接受显式 IPv4 回环地址和端口，拒绝重定向，不使用环境代理。正常登录会写会话和身份审计；业务查询只使用 GET。
+账号角色必须为 `viewer`，拒绝用管理员或 operator 代替。`dataset` 可用 `synthetic` 或 `unspecified`，它只是标签，不能证明数据隔离。只接受显式 IPv4 回环地址和端口，拒绝重定向，不使用环境代理。登录会写会话和身份审计。已保存数据用 GET 读取。未登记的回信用带会话和 CSRF 校验的 POST 只读试算，原话只进请求体，避免出现在 URL 和访问记录里。
 
-在支持本地 stdio 的 MCP 客户端中配置上述命令，使用项目和凭据的完整路径。先核对七个工具，再实际查询。远程连接需要客户端另行支持的传输或隧道；这里不创建公网服务、不配置第三方账号。结果会交给客户端，外部 AI 如何使用数据取决于所选服务，详见[隐私说明](../../docs/PRIVACY.md)。
+在支持本地 stdio 的 MCP 客户端中配置上述命令，使用项目和凭据的完整路径。先核对 11 个工具，再实际查询。远程连接需要客户端另行支持的传输或隧道；这里不创建公网服务、不配置第三方账号。结果会交给客户端，外部 AI 如何使用数据取决于所选服务，详见[隐私说明](../../docs/PRIVACY.md)。
+
+## 手机回信预检
+
+在实际收图的同一任务，用手机订单连接的 `factoryflow_chat_find_customers` 传 `q` 和 `check_reply=true`。先核对目标客户及 ID，再看 `reply_status`。`paired` 表示两端凭据当前配套。没有状态时先检查是否加载旧版。此操作不生成卡或确认记录。见[发图前的连接检查](../../docs/MOBILE-CHAT-CONFIRM-V2.md#发图前先在同一任务核对连接)。
 
 ## 合成订单试验
 
-仅在独立合成环境，追加 `--order-writer-credentials C:/private/mcp-operator.json`，才增加 `factoryflow_prepare_order` 和 `factoryflow_confirm_order`，合计九项。写账号须为独立 `operator`，两份配置须指向同一 API 且均标记 synthetic。标签不代替环境核验。七个查询仍使用 viewer；不提供其他业务写入工具。
+手机在同一对话里回复「确认这张」的候选使用独立的 `factoryflow-chat-orders` 入口。配置、原件识别和疑点处理见[手机对话确认订单 v2](../../docs/MOBILE-CHAT-CONFIRM-V2.md)。
+
+仅在独立合成环境，追加 `--order-writer-credentials C:/private/mcp-operator.json`，才增加 `factoryflow_prepare_order` 和 `factoryflow_confirm_order`，合计 13 项。写账号须为独立 `operator`，两份配置须指向同一 API 且均标记 synthetic。标签不代替环境核验。11 个只读工具仍使用 viewer；不提供其他业务写入工具。
 
 先展示完整预览并取得明确人工确认，再用 prepared_id 确认。工具注解、预览编号或模型声称“已授权”均不能证明人已批准。预览只保存在当前 MCP 进程内，最多 100 份，重启后失效。确认沿用原事务、CSRF、组织隔离、审计和幂等保障，不自动应用物料建议。
 

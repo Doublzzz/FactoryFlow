@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from threading import Barrier
 from uuid import uuid4
 
@@ -207,7 +208,11 @@ def test_two_connections_arbitrate_without_double_effect(pg, kind):
     order = pg.api.request("GET", f"/api/v1/orders/{body['order_id']}").json()
     assert order["version"] == (3 if kind == "void" else 2)
     if kind in {"create", "same_key"}:
-        assert pg.api.request("GET", "/api/v1/orders/open-lines").json()["items"] == []
+        path = "/api/v1/orders/open-lines"
+        assert pg.api.request("GET", path).json()["items"] == []
+        delivered = pg.api.request("GET", path, params={"status": "all"}).json()["items"]
+        assert {line["order_id"] for line in delivered} == {str(body["order_id"])}
+        assert all(Decimal(line["remaining_quantity"]) == 0 for line in delivered)
 
 
 def test_ownership_roles_print_and_historical_snapshot(pg):

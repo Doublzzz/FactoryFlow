@@ -1,6 +1,7 @@
 """Owned synthetic databases: template object closure and additive legacy recovery."""
 
 import json
+from unittest.mock import patch
 from uuid import UUID, uuid4, uuid7
 
 import psycopg
@@ -65,7 +66,9 @@ def seed_legacy_business(runtime, actor, customer_id):
         work.journal.claim(actor, "statement.create", key, body)
         customer = work.customers.lock(actor, UUID(customer_id))
         work.statements.create(actor, identifier, body, customer)
-        lines = runtime.statements.resolve(work, actor, body)
+        # This fixture predates the 0021 return journal.
+        with patch.object(work.deliveries, "returned", return_value={}):
+            lines = runtime.statements.resolve(work, actor, body)
         for line in lines:
             work.statements.conn.execute(
                 text("""
@@ -147,7 +150,19 @@ def seed_legacy_business(runtime, actor, customer_id):
         "currency": "CNY",
         "lines": [{**line, "external_document_number": ""} for line in lines],
     }
-    delivery = {**delivery, "lines": [{**line, "inventory": None} for line in delivery["lines"]]}
+    delivery = {
+        **delivery,
+        "lines": [
+            {
+                **line,
+                "inventory": None,
+                "order_id": delivery["order_id"],
+                "revision_id": delivery["revision_id"],
+                "order_number": delivery["order_number"],
+            }
+            for line in delivery["lines"]
+        ],
+    }
     return confirmed, delivery, statement, {"id": str(export_id)}
 
 

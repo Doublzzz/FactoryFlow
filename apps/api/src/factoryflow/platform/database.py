@@ -9,7 +9,7 @@ from sqlalchemy.engine import make_url
 
 from factoryflow.kernel.contracts import Actor, BusinessError
 
-REVISION = "0018_purchase_documents"
+REVISION = "0022_receivables"
 
 
 def engine_for(url: str):

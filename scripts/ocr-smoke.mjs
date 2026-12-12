@@ -49,20 +49,24 @@ async function login() {
   await page.getByLabel("账号", { exact: true }).fill(credentials.username);
   await page.getByLabel("密码", { exact: true }).fill(credentials.password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.getByRole("heading", { name: "目前没有待交明细" }).waitFor().catch(async () => {
-    await page.getByRole("button", { name: "文件录入", exact: true }).waitFor();
-  });
+  await page.getByRole("button", { name: "上传订单照片 / 文件", exact: true }).waitFor();
 }
 const count = async () => JSON.parse(await helper("inspect"));
 async function json(url) { const response = await context.request.get(`${base}${url}`); assert.equal(response.status(), 200); return response.json(); }
-async function upload(name) {
-  await page.getByRole("button", { name: "文件录入", exact: true }).click();
-  await page.getByLabel("订单文件").setInputFiles(path.join(evidence, name));
-  const response = page.waitForResponse(r => r.url() === `${base}/api/v1/sources` && r.request().method() === "POST");
+async function upload(name, renamed) {
+  await page.getByRole("button", { name: "收订单", exact: true }).click();
+  const input = page.getByRole("form", { name: "上传客户订单" }).locator('input[type="file"]');
+  const file = path.join(evidence, name);
+  await input.setInputFiles(renamed ? { name: renamed, mimeType: "image/png", buffer: await readFile(file) } : file);
+  const response = page.waitForResponse(r => r.url() === `${base}/api/v1/sources?purpose=sales_order` && r.request().method() === "POST");
   await page.getByRole("button", { name: "上传并识别", exact: true }).click();
   assert.equal((await response).status(), 200);
   console.log(`Uploaded synthetic input: ${name}`);
   return (await json("/api/v1/sources")).items.find(item => item.filename === name).source_id;
+}
+async function expectSingleReview() {
+  await page.getByRole("heading", { name: "核对并保存订单", exact: true }).waitFor({ timeout: 110000 });
+  await page.getByRole("heading", { name: "原件对照", exact: true }).waitFor();
 }
 async function snapshot(name) {
   await page.screenshot({ path: path.join(evidence, name), fullPage: true });
@@ -88,26 +92,26 @@ try {
   await page.getByRole("button", { name: "创建客户", exact: true }).click();
   await page.getByText("Synthetic OCR Customer", { exact: true }).waitFor();
   pngSource = await upload("synthetic.png");
-  await page.getByRole("heading", { name: "录入订单", exact: true }).waitFor({ timeout: 110000 });
-  assert.equal(await page.getByLabel("客户", { exact: true }).inputValue(), "");
+  await expectSingleReview();
+  assert.equal(await page.getByRole("combobox", { name: "客户", exact: true }).inputValue(), "");
   assert.equal((await count()).orders, 0);
   const picture = page.getByRole("img", { name: "原件第 1 页，点击放大" });
   await picture.waitFor();
   await picture.evaluate(img => img.decode());
   await snapshot("ocr-candidate-desktop.png");
   checks.push("real_png_native_ocr_original_preview_candidate_and_no_automatic_order");
-  await page.getByLabel("客户", { exact: true }).selectOption({ label: "Synthetic OCR Customer" });
+  await page.getByRole("combobox", { name: "客户", exact: true }).selectOption({ label: "Synthetic OCR Customer" });
   await page.getByLabel("客户订单号", { exact: true }).fill("SYN-HUMAN-CORRECTED");
   await page.getByLabel("订单日期", { exact: true }).fill("2026-10-02");
   await page.getByLabel("币种", { exact: true }).selectOption("CNY");
   assert.equal(await page.locator("fieldset.entry-line").count(), 2);
   for (const [index, quantity] of ["1.125", "2.000"].entries()) {
-    const line = page.getByRole("group", { name: `第 ${index + 1} 行`, exact: true });
+    const line = page.getByRole("group", { name: `第${index + 1} 行`, exact: true });
     await line.getByLabel("数量", { exact: true }).fill(quantity);
     await line.getByLabel("单位", { exact: true }).fill(index ? "PCS" : "KG");
   }
-  await page.getByRole("button", { name: "核对订单", exact: true }).click();
-  await page.getByRole("heading", { name: "核对订单", exact: true }).waitFor();
+  await page.getByText("保存即确认本页内容，并保留确认凭证。", { exact: true }).waitFor();
+  assert.equal((await count()).orders, 0);
   await snapshot("ocr-review-desktop.png");
   let lost = false;
   await context.route("**/api/v1/orders", async route => {
@@ -116,9 +120,10 @@ try {
       confirmed = await response.json(); await route.abort("failed");
     } else await route.continue();
   });
-  await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "确认生成订单", exact: true }).click();
+  await page.getByRole("button", { name: "确认保存订单", exact: true }).click();
   await page.getByRole("button", { name: "重试本次提交", exact: true }).click();
+  assert.equal(lost, true);
+  await page.getByRole("status").getByRole("button", { name: "打开订单", exact: true }).click();
   await page.getByRole("heading", { name: "SYN-HUMAN-CORRECTED", exact: true }).waitFor();
   assert.equal((await count()).orders, 1);
   const revision = await json(`/api/v1/documents/${confirmed.revision_id}`);
@@ -134,14 +139,24 @@ try {
   await page.getByRole("heading", { name: "原件对照", exact: true }).waitFor();
   checks.push("human_corrected_confirmation_replays_after_lost_response_and_retains_exact_original");
 
+  const duplicate = await upload("synthetic.png", "same-image-new-name.png");
+  assert.equal(duplicate, pngSource);
+  const originalNotice = page.getByRole("status").filter({ hasText: "这份原件已有订单" });
+  await originalNotice.getByRole("button", { name: "打开订单", exact: true }).click();
+  await page.getByRole("heading", { name: "SYN-HUMAN-CORRECTED", exact: true }).waitFor();
+  assert.equal((await count()).orders, 1);
+  assert.equal((await count()).extraction_runs, 1);
+  checks.push("renamed_identical_file_links_to_existing_order_without_another_recognition");
+
   let extractionLost = false;
   await context.route("**/api/v1/sources/*/extractions", async route => {
     if (!extractionLost) { extractionLost = true; const response = await route.fetch(); assert.equal(response.status(), 200); pdfRun = (await response.json()).extraction_id; await route.abort("failed"); }
     else await route.continue();
   });
   pdfSource = await upload("synthetic-two-pages.pdf");
-  await page.getByRole("button", { name: "重试本次识别", exact: true }).click({ timeout: 110000 });
-  await page.getByRole("heading", { name: "录入订单", exact: true }).waitFor();
+  await page.getByRole("button", { name: "重试未完成的文件", exact: true }).click({ timeout: 110000 });
+  assert.equal(extractionLost, true);
+  await expectSingleReview();
   assert.equal((await count()).extraction_runs, 2);
   const pdf = await json(`/api/v1/extractions/${pdfRun}`);
   assert.equal(pdf.pages.length, 2); assert.equal(pdf.status, "ready");
@@ -149,9 +164,23 @@ try {
   await page.getByRole("img", { name: "原件第 2 页，点击放大" }).evaluate(img => img.decode());
   await page.setViewportSize({ width: 390, height: 844 });
   await snapshot("ocr-pdf-mobile.png");
-  await page.getByRole("button", { name: "返回订单", exact: true }).click();
+  await page.getByRole("button", { name: "返回文件列表", exact: true }).click();
   checks.push("real_two_page_pdf_and_extraction_response_loss_replay_with_mobile_review");
 
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("form", { name: "上传客户订单" }).locator('input[type="file"]').setInputFiles(
+    ["synthetic.png", "synthetic-two-pages.pdf"].map(name => path.join(evidence, name))
+  );
+  await page.getByRole("button", { name: "上传并识别", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "已处理2份原件" }).waitFor();
+  const sources = page.locator(".source-list li");
+  await sources.filter({ hasText: "synthetic.png" }).getByRole("button", { name: "打开订单" }).waitFor();
+  await sources.filter({ hasText: "synthetic-two-pages.pdf" }).getByRole("button", { name: "核对并保存" }).waitFor();
+  assert.equal(await sources.count(), 2);
+  assert.equal((await count()).orders, 1);
+  assert.equal((await count()).extraction_runs, 2);
+  await snapshot("ocr-batch-desktop.png");
+  checks.push("batch_keeps_pending_and_recorded_files_separate_without_extra_extractions");
   await stop(); await helper("restart-database"); await start();
   assert.equal((await json(`/api/v1/extractions/${pdfRun}`)).pages.length, 2);
   assert.equal((await json(`/api/v1/documents/${confirmed.revision_id}`)).sha256, confirmed.sha256);

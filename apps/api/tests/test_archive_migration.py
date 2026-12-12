@@ -145,6 +145,8 @@ def test_0008_upgrade_rollback_and_backup_restore_preserve_business(pg, tmp_path
             assert runtime.statement_exports.download(actor, export["id"])[0] == excel
             upgrade_database(owner, ROOT)
             runtime.check_ready()
+            for line in before["lines"]:
+                line["due_date"] = None
             assert runtime.orders.detail(actor, confirmed["order_id"]) == before
             assert runtime.delivery_layouts.get(actor) == layout
             assert runtime.statement_exports.download(actor, export["id"])[0] == excel

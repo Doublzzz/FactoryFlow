@@ -19,13 +19,25 @@ class DeliveryLineInput(StrictDTO):
     quantity: str = Field(min_length=1, max_length=64)
 
 
-class DeliveryInput(StrictDTO):
+class DeliverySourceInput(StrictDTO):
     order_id: UUID
-    customer_id: UUID
     revision_id: UUID
     expected_version: int = Field(ge=1, strict=True)
-    delivery_date: str = Field(min_length=10, max_length=10)
     lines: list[DeliveryLineInput] = Field(min_length=1, max_length=200)
+
+
+class DeliveryInput(DeliverySourceInput):
+    customer_id: UUID
+    delivery_date: str = Field(min_length=10, max_length=10)
+    additional_orders: list[DeliverySourceInput] = Field(default_factory=list, max_length=199)
+    inventory_mode: Literal["sync", "skip"] = "sync"
+    confirm_inventory_shortage: bool = Field(default=False, strict=True)
+
+
+class ReplacementInput(DeliveryLineInput):
+    expected_version: int = Field(ge=1, strict=True)
+    reason: str = Field(min_length=1, max_length=500)
+    delivery_date: str = Field(min_length=10, max_length=10)
     inventory_mode: Literal["sync", "skip"] = "sync"
     confirm_inventory_shortage: bool = Field(default=False, strict=True)
 
@@ -54,6 +66,9 @@ class DeliveryInventorySnapshot(StrictDTO):
 
 
 class DeliveryLine(StrictDTO):
+    order_id: UUID | None = None
+    revision_id: UUID | None = None
+    order_number: str | None = None
     order_line_id: UUID
     line_number: int
     description: str
@@ -66,9 +81,11 @@ class DeliveryLine(StrictDTO):
 
 class DeliverySummary(StrictDTO):
     id: UUID
-    order_id: UUID
+    order_id: UUID | None
     customer_id: UUID
-    revision_id: UUID
+    revision_id: UUID | None
+    replaces_delivery_id: UUID | None = None
+    replacement_reason: str | None = None
     customer_name: str
     order_number: str
     delivery_date: str
@@ -79,8 +96,16 @@ class DeliverySummary(StrictDTO):
     voided_at: str | None
 
 
+class ReplacementRecord(DeliveryLineInput):
+    id: UUID
+    delivery_date: str
+    reason: str
+    status: Literal["active", "void"]
+
+
 class DeliveryDetail(DeliverySummary):
     lines: list[DeliveryLine]
+    replacements: list[ReplacementRecord] = Field(default_factory=list)
 
 
 class DeliveryPage(StrictDTO):
@@ -110,7 +135,12 @@ def list_deliveries(
     return services(request).deliveries.list(actor, customer_id, cursor, limit, order_id)
 
 
-@router.get("/deliveries/{delivery_id}", operation_id="getDelivery", response_model=DeliveryDetail)
+@router.get(
+    "/deliveries/{delivery_id}",
+    operation_id="getDelivery",
+    response_model=DeliveryDetail,
+    response_model_exclude_unset=True,
+)
 def detail(delivery_id: UUID, request: Request, actor: CurrentActor):
     return services(request).deliveries.detail(actor, delivery_id)
 
@@ -148,3 +178,137 @@ def print_delivery(
 
         config = localized_defaults(locale)
     return print_response(render_delivery(delivery, config, version, locale=locale))
+
+
+@router.post(
+    "/deliveries/{delivery_id}/replacements",
+    operation_id="replaceDelivery",
+    response_model=DeliveryDetail,
+    response_model_exclude_unset=True,
+)
+def replace_delivery(
+    delivery_id: UUID,
+    body: ReplacementInput,
+    request: Request,
+    actor: CurrentActor,
+    idempotency_key: CommandKey,
+):
+    return services(request).deliveries.replace(
+        actor, idempotency_key, delivery_id, body.model_dump(mode="json")
+    )
+
+
+@router.post(
+    "/deliveries/{delivery_id}/void-replacement",
+    operation_id="voidReplacement",
+    response_model=DeliveryDetail,
+    response_model_exclude_unset=True,
+)
+def void_replacement(
+    delivery_id: UUID,
+    body: VoidDeliveryInput,
+    request: Request,
+    actor: CurrentActor,
+    idempotency_key: CommandKey,
+):
+    return services(request).deliveries.void(
+        actor, idempotency_key, delivery_id, body.expected_version, body.reason, replacement=True
+    )
+
+
+class AdjustmentReason(StrictDTO):
+    reason: str = Field(min_length=1, max_length=500)
+    business_date: str = Field(min_length=10, max_length=10)
+
+
+class ShortClosureInput(AdjustmentReason, DeliveryLineInput):
+    expected_version: int = Field(ge=1, strict=True)
+
+
+class CustomerReturnInput(AdjustmentReason, DeliveryLineInput):
+    restock: bool = Field(strict=True)
+    purpose: Literal["return", "exchange"] = "return"
+
+
+class AdjustmentReversal(AdjustmentReason):
+    actor_id: UUID
+    created_at: str
+
+
+class FulfillmentAdjustment(AdjustmentReversal, DeliveryLineInput):
+    id: UUID
+    kind: Literal["return", "exchange", "short_close"]
+    order_id: UUID
+    revision_id: UUID
+    delivery_id: UUID | None
+    restock: bool
+    reversal: AdjustmentReversal | None
+
+
+@router.get(
+    "/orders/{order_id}/short-closures",
+    operation_id="orderShortClosures",
+    response_model=list[FulfillmentAdjustment],
+)
+def closures(order_id: UUID, request: Request, actor: CurrentActor):
+    return services(request).deliveries.adjustments.history(actor, order_id=order_id)
+
+
+@router.post(
+    "/orders/{order_id}/short-closures",
+    operation_id="closeUnshipped",
+    response_model=FulfillmentAdjustment,
+)
+def short_close(
+    order_id: UUID,
+    body: ShortClosureInput,
+    request: Request,
+    actor: CurrentActor,
+    idempotency_key: CommandKey,
+):
+    return services(request).deliveries.adjustments.close(
+        actor, idempotency_key, order_id, body.model_dump(mode="json")
+    )
+
+
+@router.get(
+    "/deliveries/{delivery_id}/returns",
+    operation_id="listCustomerReturns",
+    response_model=list[FulfillmentAdjustment],
+)
+def returns(delivery_id: UUID, request: Request, actor: CurrentActor):
+    return services(request).deliveries.adjustments.history(actor, delivery_id=delivery_id)
+
+
+@router.post(
+    "/deliveries/{delivery_id}/returns",
+    operation_id="receiveCustomerReturn",
+    response_model=FulfillmentAdjustment,
+)
+def customer_return(
+    delivery_id: UUID,
+    body: CustomerReturnInput,
+    request: Request,
+    actor: CurrentActor,
+    idempotency_key: CommandKey,
+):
+    return services(request).deliveries.adjustments.receive(
+        actor, idempotency_key, delivery_id, body.model_dump(mode="json")
+    )
+
+
+@router.post(
+    "/fulfillment-adjustments/{adjustment_id}/reverse",
+    operation_id="reverseFulfillmentAdjustment",
+    response_model=FulfillmentAdjustment,
+)
+def reverse_adjustment(
+    adjustment_id: UUID,
+    body: AdjustmentReason,
+    request: Request,
+    actor: CurrentActor,
+    idempotency_key: CommandKey,
+):
+    return services(request).deliveries.adjustments.reverse(
+        actor, idempotency_key, adjustment_id, body.model_dump(mode="json")
+    )

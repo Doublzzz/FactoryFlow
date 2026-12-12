@@ -128,6 +128,7 @@ class LocalExtractor:
                 try:
                     command = [
                         sys.executable,
+                        "-B",
                         "-m",
                         "factoryflow.modules.documents.adapters.ocr_worker",
                         str(root),

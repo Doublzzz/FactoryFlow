@@ -108,3 +108,98 @@ def test_whitespace_date_separator_and_page_merchandise_are_preserved():
     result = propose(rows, pages=[page])
     assert result["business_date"] == "2026-02-03"
     assert result["lines"] == propose([rows[1]])["lines"]
+
+
+@pytest.mark.parametrize("label", ["採購單號 PO NO.", "采购单号 / PO No.", "PO Number", "PO NO."])
+def test_bilingual_po_metadata_preserves_ambiguous_literal_characters(label):
+    assert propose([f"{label}：P00O-7"])["order_number"] == "P00O-7"
+    assert propose([f"备注：{label}：P00O-7"])["order_number"] == ""
+    assert propose([f"{label}：P00O-7", "订单号：PO0O-7"])["order_number"] == ""
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        ("币种 人民币 CNY", "CNY"),
+        ("订单日期：2027-03-09 币种：人民币CNY", "CNY"),
+        ("币种：美元usd", "USD"),
+        ("计价方式 人民币CNY，含税", "CNY"),
+        ("币种 人民币CNY 数量单位件", "CNY"),
+        ("币种：人民币USD", ""),
+        ("币种：美元CNY", ""),
+        ("Currency: RMBCNY", ""),
+        ("币种：人民币CNY待确认", ""),
+        ("备注：币种：人民币CNY", ""),
+        ("币种 人民币 CNY 数量单位件", "CNY"),
+        ("幣別 美元 USD 數量單位KG", "USD"),
+        ("币种 CNY 数量单位 套", "CNY"),
+        ("币种 人民币 USD 数量单位件", ""),
+        ("币种 人民币 CNY 数量单位件 待讨论", ""),
+        ("币种 人民币 CNY 数量单位特殊", ""),
+        ("备注：币种 人民币 CNY 数量单位件", ""),
+        ("Currency: USd", "USD"),
+        ("结算币种 / CURRENCY 美元 USD", "USD"),
+        ("计价方式 人民币 CNY，含税 开单日期 2028-02-29", "CNY"),
+        ("数量单位：米 单价：含税人民币元/米 金额：含税人民币元（CNY)", "CNY"),
+        ("单价：美元 (USD)", "USD"),
+        ("金额：74.30 美元 (USD)", ""),
+        ("参考金额：美元 (USD)", ""),
+        ("备注：金额：美元 (USD)", ""),
+        ("计价方式 人民币 USD，含税", ""),
+        ("币种：人民币 EUR", ""),
+        ("币种 人民币 CNY 待核", ""),
+        ("付款 Currency: CNY", ""),
+        ("付款币种：美元", ""),
+        ("费用：美元 USD", ""),
+    ],
+)
+def test_explicit_price_currency_requires_a_consistent_whole_field(row, expected):
+    assert propose([row])["currency"] == expected
+
+
+def test_currency_conflicts_and_non_currency_pricing_methods_remain_unresolved():
+    assert propose(["币种 人民币 CNY", "单价：美元 (USD)"])["currency"] == ""
+    assert propose(["Currency: USD", "币种 人民币 USD"])["currency"] == ""
+    assert propose(["Currency: USD", "币种 人民币USD"])["currency"] == ""
+    assert propose(["Currency: USD", "计价方式：按件"])["currency"] == "USD"
+    assert (
+        propose(["计价方式 人民币 CNY，含税 开单日期 2028-02-29"])["business_date"] == "2028-02-29"
+    )
+
+
+@pytest.mark.parametrize(
+    ("label", "dx", "dy", "suffix", "expected"),
+    [
+        ("订单日期", 5, -3, "", "2027-03-06"),
+        ("訂單日期", 7, 2, "", "2027-03-06"),
+        ("订单日期", 180, 0, "", ""),
+        ("订单日期", 4, 18, "", ""),
+        ("订单日期", 5, -3, "4", ""),
+        ("咱们的订单日期", 4, 0, "", ""),
+        ("交货日期", 4, 0, "", ""),
+        ("发货日期", 4, 0, "", ""),
+    ],
+)
+def test_adjacent_printed_order_date_boxes_must_be_on_the_same_line(
+    label, dx, dy, suffix, expected
+):
+    from test_ordinal_document_candidate import page
+
+    p = page(["序号", "料号", "品名", "数量"], [(72, ["1", "XX7", "合成线", "8"])])
+    for word in p["lines"][0]["words"]:
+        word["y"] += 90
+    words = p["lines"][0]["words"]
+    words.extend(
+        [
+            dict(text=label, x=180, y=59, width=100, height=16),
+            dict(text="2027/03/06", x=280 + dx, y=59 + dy, width=100, height=16),
+        ]
+    )
+    if suffix:
+        words.append(dict(text=suffix, x=397, y=59 + dy, width=26, height=16))
+    rows = ["合成供方 2027/03/06", "数量单位 米 " + label, *p["rows"]]
+    assert propose(rows, pages=[p])["business_date"] == expected
+    if expected:
+        assert propose(["日期：2027-05-03", *rows], pages=[p])["business_date"] == ""
+        words.append(dict(text="备注：", x=98, y=59, width=75, height=16))
+        assert propose(rows, pages=[p])["business_date"] == ""

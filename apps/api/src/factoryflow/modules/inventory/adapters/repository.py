@@ -94,6 +94,8 @@ class InventoryRepository:
             result["purchase_receipt_number"] = row.get("purchase_receipt_number")
             if row["kind"] == "material_issue":
                 result["returned_quantity"] = number(row.get("returned_quantity") or Decimal(0))
+        if row.get("customer_return_id"):
+            result["customer_return_id"] = str(row["customer_return_id"])
         result["production_order_id"] = (
             str(row["production_order_id"]) if row.get("production_order_id") else None
         )
@@ -121,15 +123,16 @@ class InventoryRepository:
         returns_issue_id=None,
         production_order_id=None,
         production_completion_id=None,
+        customer_return_id=None,
     ):
         row = (
             self.conn.execute(
                 text("""INSERT INTO inventory_ledger
             (organization_id,id,material_id,kind,delta,business_date,reason,target_quantity,
              expected_version,delivery_id,order_line_id,reverses_id,shortage_confirmed,actor_id,
-             purchase_receipt_line_id,returns_issue_id,production_order_id,production_completion_id)
+             purchase_receipt_line_id,returns_issue_id,production_order_id,production_completion_id,customer_return_id)
             VALUES(:org,:id,:material,:kind,:delta,:day,:reason,:target,:expected,
-                   :delivery,:line,:reverses,:shortage,:actor,:purchase_line,:issue,:production,:completion)
+                   :delivery,:line,:reverses,:shortage,:actor,:purchase_line,:issue,:production,:completion,:customer_return)
             RETURNING *"""),
                 {
                     "org": actor.organization_id,
@@ -150,6 +153,7 @@ class InventoryRepository:
                     "issue": returns_issue_id,
                     "production": production_order_id,
                     "completion": production_completion_id,
+                    "customer_return": customer_return_id,
                 },
             )
             .mappings()
@@ -334,3 +338,10 @@ class InventoryRepository:
             "offset": offset,
             "limit": limit,
         }
+
+    def return_movement(self, actor, adjustment_id):
+        return self.conn.execute(
+            text("""SELECT id FROM inventory_ledger WHERE organization_id=:org
+            AND customer_return_id=:id AND kind='customer_return'"""),
+            {"org": actor.organization_id, "id": adjustment_id},
+        ).scalar_one()

@@ -1,3 +1,4 @@
+from operator import is_none
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -45,6 +46,8 @@ class InventoryEntry(StrictDTO):
         "receipt_void",
         "production_receipt",
         "production_receipt_void",
+        "customer_return",
+        "customer_return_void",
     ]
     delta: str
     balance_after: str
@@ -60,6 +63,7 @@ class InventoryEntry(StrictDTO):
     target_quantity: str | None
     production_order_id: UUID | None = None
     production_completion_id: UUID | None = None
+    customer_return_id: UUID | None = Field(default=None, exclude_if=is_none)
 
 
 class InventoryItem(StrictDTO):

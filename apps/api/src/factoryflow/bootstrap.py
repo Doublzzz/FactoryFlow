@@ -36,7 +36,11 @@ from factoryflow.modules.documents.adapters.repository import RevisionRepository
 from factoryflow.modules.documents.adapters.source_repository import SourceRepository
 from factoryflow.modules.documents.application.extraction import ExtractionService, ExtractionWork
 from factoryflow.modules.documents.application.service import Documents
-from factoryflow.modules.documents.public import ArchiveDocuments, PurchaseEvidence
+from factoryflow.modules.documents.public import (
+    ArchiveDocuments,
+    PurchaseEvidence,
+    chat_header_view,
+)
 from factoryflow.modules.fulfillment.adapters.archive_renderer import render_archive_delivery
 from factoryflow.modules.fulfillment.adapters.http import router as delivery_router
 from factoryflow.modules.fulfillment.adapters.layout_http import router as delivery_layout_router
@@ -48,6 +52,7 @@ from factoryflow.modules.fulfillment.public import ArchiveDeliveries, Settlement
 from factoryflow.modules.identity.adapters.http import router as identity_router
 from factoryflow.modules.identity.adapters.repository import IdentityRepository
 from factoryflow.modules.identity.application.service import IdentityService, IdentityWork
+from factoryflow.modules.identity.public import ChatAccess
 from factoryflow.modules.inventory.adapters.http import router as inventory_router
 from factoryflow.modules.inventory.adapters.raw_http import router as raw_inventory_router
 from factoryflow.modules.inventory.adapters.repository import InventoryRepository
@@ -66,8 +71,12 @@ from factoryflow.modules.materials.application.service import (
     MaterialService,
     MaterialWork,
 )
+from factoryflow.modules.orders.adapters.chat_http import router as chat_order_router
+from factoryflow.modules.orders.adapters.chat_replies import ChatReplies
+from factoryflow.modules.orders.adapters.chat_repository import ChatRepository
 from factoryflow.modules.orders.adapters.http import router as order_router
 from factoryflow.modules.orders.adapters.repository import OrderRepository
+from factoryflow.modules.orders.application.chat_orders import ChatOrders
 from factoryflow.modules.orders.application.service import OrderService, OrderWork
 from factoryflow.modules.orders.public import (
     ArchiveOrders,
@@ -81,6 +90,10 @@ from factoryflow.modules.production.application.service import ProductionService
 from factoryflow.modules.purchasing.adapters.http import router as purchasing_router
 from factoryflow.modules.purchasing.adapters.repository import PurchasingRepository
 from factoryflow.modules.purchasing.public import PurchasingService, PurchasingWork
+from factoryflow.modules.receivables.adapters.http import router as receivable_router
+from factoryflow.modules.receivables.adapters.repository import ReceivableRepository
+from factoryflow.modules.receivables.application.service import Receivables, ReceivableWork
+from factoryflow.modules.receivables.public import ReceivableEffects
 from factoryflow.modules.statements.adapters.archive_repository import ArchiveStatementRepository
 from factoryflow.modules.statements.adapters.check_evidence import CheckEvidence
 from factoryflow.modules.statements.adapters.check_http import router as statement_check_router
@@ -136,6 +149,10 @@ class Services:
     purchasing: PurchasingService
     production: ProductionService
     statement_checks: StatementChecks
+    chat_access: ChatAccess
+    chat_orders: ChatOrders
+    chat_replies: ChatReplies
+    receivables: Receivables
 
     def close(self):
         self.engine.dispose()
@@ -209,6 +226,7 @@ def build_services(settings: Settings, *, delivery_script: Path | None = None) -
                 Documents(RevisionRepository(conn), store, SourceRepository(conn)),
                 Journal(conn),
                 MaterialCatalog(MaterialRepository(conn), CustomerAccess(CustomerRepository(conn))),
+                ChatRepository(conn),
             )
 
     @contextmanager
@@ -302,7 +320,24 @@ def build_services(settings: Settings, *, delivery_script: Path | None = None) -
             StatementExportRepository(conn),
             LifecycleRepository(conn),
             StatementTemplateRepository(conn),
+            ReceivableEffects(ReceivableRepository(conn)),
         )
+
+    def receivables_for(conn):
+        return ReceivableWork(
+            ReceivableRepository(conn), CustomerAccess(CustomerRepository(conn)), Journal(conn)
+        )
+
+    @contextmanager
+    def receivable_work():
+        with transaction() as conn:
+            yield receivables_for(conn)
+
+    @contextmanager
+    def receivable_read_work():
+        with transaction() as conn:
+            conn.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            yield receivables_for(conn)
 
     def layouts_for(conn):
         return DeliveryLayoutWork(
@@ -374,6 +409,12 @@ def build_services(settings: Settings, *, delivery_script: Path | None = None) -
                 raise BusinessError("ARCHIVE_RETRY", 409) from None
             raise
 
+    extraction = ExtractionService(
+        extraction_work,
+        store,
+        LocalExtractor(engine=settings.ocr_engine, python=settings.ocr_python),
+        inspect_purchase_spreadsheet,
+    )
     return Services(
         settings,
         engine,
@@ -381,12 +422,7 @@ def build_services(settings: Settings, *, delivery_script: Path | None = None) -
         CustomerService(customer_work),
         OrderService(order_work),
         DeliveryService(delivery_work),
-        ExtractionService(
-            extraction_work,
-            store,
-            LocalExtractor(engine=settings.ocr_engine, python=settings.ocr_python),
-            inspect_purchase_spreadsheet,
-        ),
+        extraction,
         StatementService(statement_work, statement_read_work),
         StatementExports(statement_work, statement_read_work, store, render_excel),
         DeliveryLayouts(layout_work, layout_read_work),
@@ -421,6 +457,14 @@ def build_services(settings: Settings, *, delivery_script: Path | None = None) -
             if settings.statement_ai_evidence_root is not None
             else None,
         ),
+        ChatAccess(transaction),
+        ChatOrders(
+            order_work,
+            lambda actor, run_id: chat_header_view(extraction.detail(actor, run_id)),
+            require_single_source=settings.chat_require_single_source_confirmation,
+        ),
+        ChatReplies(order_work),
+        Receivables(receivable_work, receivable_read_work),
     )
 
 
@@ -673,9 +717,11 @@ def create_app(web_directory: Path | None = None, settings: Settings | None = No
     application.include_router(purchasing_router, prefix="/api/v1")
     application.include_router(production_router, prefix="/api/v1")
     application.include_router(order_router, prefix="/api/v1")
+    application.include_router(chat_order_router, prefix="/api/v1")
     application.include_router(delivery_router, prefix="/api/v1")
     application.include_router(delivery_layout_router, prefix="/api/v1")
     application.include_router(extraction_router, prefix="/api/v1")
+    application.include_router(receivable_router)
     application.include_router(statement_router, prefix="/api/v1")
     application.include_router(statement_template_router, prefix="/api/v1")
     application.include_router(statement_lifecycle_router, prefix="/api/v1")
