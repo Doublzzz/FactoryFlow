@@ -30,6 +30,8 @@ class Material(Projection):
 
 
 class OrderLine(Projection):
+    due_date: str | None = None
+    short_closed_quantity: str = "0"
     id: UUID
     line_number: int = Field(ge=1, le=200)
     description: str
@@ -49,7 +51,12 @@ class OrderLine(Projection):
     material: Material | None = None
 
     @field_validator(
-        "quantity", "delivered_quantity", "remaining_quantity", "source_unit_price", "source_amount"
+        "quantity",
+        "delivered_quantity",
+        "short_closed_quantity",
+        "remaining_quantity",
+        "source_unit_price",
+        "source_amount",
     )
     @classmethod
     def exact_nonnegative_decimal(cls, value):
@@ -80,6 +87,7 @@ class Revision(Projection):
 
 
 class OrderDetail(Projection):
+    amendments: list[dict] = Field(default_factory=list)
     id: UUID
     customer_id: UUID
     customer_name: str = Field(min_length=1)

@@ -1,5 +1,5 @@
 import json
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from factoryflow.kernel.contracts import Actor
@@ -13,6 +13,7 @@ CommandKey = Annotated[UUID, Header(alias="Idempotency-Key")]
 
 
 class OrderLineInput(StrictDTO):
+    due_date: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
     description: str = Field(default="", max_length=1602)
     item_code: str | None = Field(default=None, max_length=100)
     item_name: str | None = Field(default=None, max_length=500)
@@ -76,6 +77,8 @@ class OrderMaterialSummary(StrictDTO):
 
 
 class OrderLineResponse(StrictDTO):
+    due_date: str | None = None
+    short_closed_quantity: str = "0"
     id: UUID
     line_number: int
     description: str
@@ -117,7 +120,41 @@ class RevisionSummary(StrictDTO):
     confirmed_at: str
 
 
+class AmendmentValues(StrictDTO):
+    quantity: str
+    due_date: str | None
+
+
+class AmendmentChange(StrictDTO):
+    line_id: UUID
+    before: AmendmentValues
+    after: AmendmentValues
+
+
+class AmendmentContent(StrictDTO):
+    actor_name: str
+    schema_version: int
+    amendment_id: UUID
+    organization_id: UUID
+    order_id: UUID
+    revision_id: UUID
+    version: int
+    actor_id: UUID
+    confirmed_at: str
+    reason: str
+    customer_words: str
+    source: str
+    lines: list[AmendmentChange]
+
+
+class AmendmentEvidence(StrictDTO):
+    id: UUID
+    sha256: str
+    content: AmendmentContent
+
+
 class OrderDetail(StrictDTO):
+    amendments: list[AmendmentEvidence] = Field(default_factory=list)
     id: UUID
     customer_id: UUID
     customer_name: str
@@ -175,6 +212,7 @@ class OrderMaterialLinksResult(OrderResult):
 
 
 class EvidenceLine(StrictDTO):
+    due_date: str | None = None
     line_number: int
     description: str
     item_code: str | None = None
@@ -217,8 +255,26 @@ class EvidenceSource(StrictDTO):
     trace_hash: str
 
 
+class MobileOrderEvidence(StrictDTO):
+    method: Literal["mobile_chat"]
+    prepared_id: UUID
+    client: Literal["workbuddy", "doubao", "codex"]
+    conversation_id: str
+    source_id: UUID
+    extraction_id: UUID
+    card_text: str
+    card_sha256: str
+    answers: list[dict[str, str]]
+    approval: dict[str, str]
+    actor_id: UUID
+    confirmed_at: str
+    due_date: str | None = None
+    dual_read: dict[str, Any] | None = None
+
+
 class EvidenceContent(StrictDTO):
     source: EvidenceSource | None = None
+    mobile_confirmation: MobileOrderEvidence | None = None
     schema_version: int
     revision_id: UUID
     organization_id: UUID
@@ -242,11 +298,17 @@ def open_lines(
     request: Request,
     actor: CurrentActor,
     customer_id: UUID | None = None,
-    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    cursor: Annotated[str | None, Query(max_length=600)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    status: Literal["active", "deleted"] = "active",
+    status: Literal["active", "deleted", "all"] = "active",
+    due_filter: Literal["all", "overdue", "today", "next7", "undated"] = "all",
+    sort: Literal["newest", "due_date"] = "newest",
+    as_of: str | None = None,
+    due_on: str | None = None,
 ):
-    return services(request).orders.open_lines(actor, customer_id, cursor, limit, status)
+    return services(request).orders.open_lines(
+        actor, customer_id, cursor, limit, status, due_filter, sort, as_of, due_on
+    )
 
 
 @router.post("/orders", operation_id="confirmOrder", response_model=OrderResult)
@@ -376,4 +438,34 @@ def download_evidence(revision_id: UUID, request: Request, actor: CurrentActor):
             "Content-Disposition": f'attachment; filename="confirmed-{revision_id}.json"',
             "ETag": f'"{evidence["sha256"]}"',
         },
+    )
+
+
+class OrderAmendmentLine(StrictDTO):
+    line_id: UUID
+    quantity: str | None = Field(default=None, min_length=1, max_length=64)
+    due_date: str | None = Field(default=None, pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+
+class OrderAmendmentInput(StrictDTO):
+    expected_version: int = Field(ge=1, strict=True)
+    human_confirmation: bool = Field(strict=True)
+    reason: str = Field(min_length=1, max_length=500)
+    customer_words: str = Field(min_length=1, max_length=2000)
+    source: str = Field(min_length=1, max_length=2000)
+    lines: list[OrderAmendmentLine] = Field(min_length=1, max_length=200)
+
+
+@router.post(
+    "/orders/{order_id}/amendments", operation_id="amendOrder", response_model=AmendmentEvidence
+)
+def amend_order(
+    order_id: UUID,
+    body: OrderAmendmentInput,
+    request: Request,
+    actor: CurrentActor,
+    idempotency_key: CommandKey,
+) -> dict:
+    return services(request).orders.amend(
+        actor, idempotency_key, order_id, body.model_dump(mode="json", exclude_unset=True)
     )

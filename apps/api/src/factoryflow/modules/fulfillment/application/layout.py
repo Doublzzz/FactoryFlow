@@ -55,14 +55,12 @@ class DeliveryLayouts:
             delivery = work.deliveries.get(actor, identifier)
             saved = self.current(work, actor)
             references = {
-                (delivery["order_id"], delivery["revision_id"], line["order_line_id"])
+                (line["order_id"], line["revision_id"], line["order_line_id"])
                 for line in delivery["lines"]
             }
             sources = work.sources.read(actor, references)
             for line in delivery["lines"]:
-                source = sources[
-                    (delivery["order_id"], delivery["revision_id"], line["order_line_id"])
-                ]
+                source = sources[(line["order_id"], line["revision_id"], line["order_line_id"])]
                 for field in ("item_code", "item_name", "specification"):
                     line[field] = source.get(field)
             return delivery, config if config is not None else saved["config"], saved["version"]

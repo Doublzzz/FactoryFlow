@@ -34,15 +34,38 @@ def rows(engine, tables):
         }
 
 
+def legacy_order_lines(conn):
+    # Project the original columns and also check all new defaults on upgraded rows.
+    rows = conn.execute(text("SELECT to_jsonb(t) FROM order_lines t")).scalars().all()
+    for row in rows:
+        assert row.get("due_date") is None
+        assert row.get("short_closed_quantity", 0) == 0
+    return list(
+        conn.execute(
+            text(
+                "SELECT (to_jsonb(t)-ARRAY['due_date','short_closed_quantity'])::text "
+                "FROM order_lines t ORDER BY 1"
+            )
+        ).scalars()
+    )
+
+
 def old_rows(engine, tables):
     snapshot = rows(engine, tables)
     with engine.connect() as conn:
+        snapshot["order_lines"] = legacy_order_lines(conn)
+        assert not conn.scalar(
+            text(
+                "SELECT count(*) FROM inventory_ledger t "
+                "WHERE to_jsonb(t)->>'customer_return_id' IS NOT NULL"
+            )
+        )
         snapshot["inventory_ledger"] = (
             conn.execute(
                 text(
                     "SELECT (to_jsonb(t)-ARRAY["
                     "'purchase_receipt_line_id','returns_issue_id',"
-                    "'production_order_id','production_completion_id'])::text "
+                    "'production_order_id','production_completion_id','customer_return_id'])::text "
                     "FROM inventory_ledger t ORDER BY 1"
                 )
             )

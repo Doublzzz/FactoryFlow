@@ -4,15 +4,29 @@
 
 A person reviews source documents or enters order lines and confirms an order. Revisions retain earlier evidence. Item codes, names, specifications, source units and exact quantities are business data. Do not infer missing units or rewrite source text through translation.
 
+A due date belongs to an order line. A customer-requested change records the requested total or date, original wording, reason, source, actor and previous values. A suggestion link changes nothing. A person reviews it against the current version. A cancellation of the remaining quantity preserves ordered and delivered quantities, and reopening restores that remainder.
+
 ## Deliveries
 
 Normal deliveries consume outstanding order quantities. Partial delivery is supported; over-delivery is rejected. Voiding reverses the original delivery under the existing state/version rules and retains its history. Quantities with different units are not added together.
+
+One dispatch may combine orders for the same customer. Keep every order, revision and line reference. Validate quantities and inventory together. A credit return reduces the eligible unallocated quantity. A replacement return preserves the quantity to be billed. The linked replacement consumes real stock without another sale. Resolve previous claims and any physical stock return separately.
 
 ## Reconciliation
 
 A draft gathers delivery quantities, prices and explicit adjustments. Sending evidence, customer feedback, accepted quantities, pending review, current-period selection and finalization are distinct facts. Finalization fixes the selected accepted quantities and amounts; it is not a payment event. Eligible accepted or pending-review balances may be carried to a later period through explicit commands. Earlier finalized evidence remains unchanged.
 
 All quantities and amounts use exact decimals. Each order and statement uses CNY or USD, selected explicitly and independently of interface language. CNY is the default. A confirmed order's currency cannot change; the same customer and period use separate statements for different currencies. Amounts in different currencies are never added or converted. The existing tax modes are tax-included, no-additional-tax and explicitly added tax. These modes do not establish foreign tax compliance.
+
+### Reviewing a reply
+
+A simple explicit acceptance, with or without identifiable quantity holds, can be calculated against the current sent export. An unregistered quote yields an estimate without a confirmation token. Selecting a saved response enables a fresh review. If the source is ambiguous, choose the delivery line. Unclear text, attachments, stale evidence and previously processed drafts require a manual check. Confirming a reviewed plan records per-source acceptance, selection and holds atomically. Finalization requires explicit fee and reconfirmation decisions. A required second signature has its own selected evidence. A more recent reply invalidates a previous preview.
+
+An Excel file matches the retained export by SHA-256. Renaming preserves the match. A revised workbook may require the export number, external document number or source index. Original replies require the corresponding retained records.
+
+### Receivables
+
+A formal settlement creates the receivable in its own currency. Record actual receipts, refunds, invoice records and reversals explicitly. Partial receipts reduce the outstanding amount. A refund reduces net receipts without automatically creating a new debt. No invoice or settlement proves a receipt. A missing agreed date stays unknown. Reports never combine currencies or reserve stock.
 
 ## Item catalog
 
@@ -46,4 +60,4 @@ Plan from an order line linked to a finished item. Reference raw-material issues
 
 ## Deliberately absent
 
-BOM, automatic scheduling, batches, multiple warehouses, costing, exchange rates, invoices, payment processing, overseas accounting/tax and a general plugin platform are outside this preview. Preparing this source does not establish production acceptance or authorize publication. The synthetic order examples are documents for demonstrations, not ready-made customer data for a real business database.
+BOM, automatic scheduling, batches, multiple warehouses, costing, exchange rates, tax invoice issuance, bank processing, overseas accounting/tax and a general plugin platform are outside this preview. Preparing this source does not establish production acceptance or authorize publication. The synthetic order examples are documents for demonstrations, not ready-made customer data for a real business database.

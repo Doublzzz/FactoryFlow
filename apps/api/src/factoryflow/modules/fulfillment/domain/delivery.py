@@ -80,3 +80,34 @@ def void_reason(reason):
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
         raise BusinessError("INVALID_INPUT", field="reason")
     return reason.strip()
+
+
+def prepare_sources(payload):
+    """Validate once per order, acquire locks in ID order, retain old single-order hashes."""
+    first = prepare_delivery(payload)
+    rest = payload.get("additional_orders", [])
+    if not isinstance(rest, list) or len(rest) > 199:
+        raise BusinessError("DELIVERY_INVALID_LINES", field="additional_orders")
+    sources = [first]
+    for part in rest:
+        if not isinstance(part, dict):
+            raise BusinessError("DELIVERY_INVALID_LINES", field="additional_orders")
+        sources.append(
+            prepare_delivery(
+                {
+                    **part,
+                    "customer_id": first.customer_id,
+                    "delivery_date": first.delivery_date.isoformat(),
+                    "inventory_mode": first.inventory_mode,
+                    "confirm_inventory_shortage": first.confirm_inventory_shortage,
+                }
+            )
+        )
+    ids = [line for source in sources for line in source.quantities]
+    if (
+        len({s.order_id for s in sources}) != len(sources)
+        or len(ids) > 200
+        or len(set(ids)) != len(ids)
+    ):
+        raise BusinessError("DELIVERY_INVALID_LINES", field="additional_orders")
+    return sorted(sources, key=lambda source: source.order_id)

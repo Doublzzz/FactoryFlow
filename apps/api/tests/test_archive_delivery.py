@@ -268,3 +268,14 @@ def test_currentity_does_not_depend_on_rendering_and_preview_bytes_detect_code_c
 
     service.renderer = unavailable
     assert service.describe(None, KEY) == original
+
+
+def test_single_source_archive_token_survives_additive_dispatch_fields():
+    archive, repository, _ = facade()
+    prior, old_bytes = archive.capture(None, KEY)
+    repository.data.update(replaces_delivery_id=None, replacement_reason=None)
+    repository.data["lines"][0].update(
+        order_id=ORDER_ID, revision_id=REVISION_ID, order_number=repository.data["order_number"]
+    )
+    now, content = archive.capture(None, KEY)
+    assert now["token"] == prior["token"] and content == old_bytes

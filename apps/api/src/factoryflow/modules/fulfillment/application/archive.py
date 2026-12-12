@@ -43,13 +43,23 @@ class ArchiveDeliveries:
     def snapshot(self, actor, key):
         delivery = deepcopy(self.repository.get(actor, self.identifier(key)))
         saved = self.layouts.current(actor) or {"version": 0, "config": default_layout()}
-        references = {
-            (delivery["order_id"], delivery["revision_id"], line["order_line_id"])
-            for line in delivery["lines"]
-        }
-        sources = self.sources.read(actor, references)
+        # A single-order dispatch already identifies every row in its header.
+        # Avoid invalidating pre-grouping archive tokens just by upgrading.
+        single = delivery.get("order_id") and not delivery.get("replaces_delivery_id")
+        if single:
+            delivery.pop("replaces_delivery_id", None)
+            delivery.pop("replacement_reason", None)
+            for line in delivery["lines"]:
+                for field in ("order_id", "revision_id", "order_number"):
+                    line.pop(field, None)
+
+        def reference(line):
+            owner = delivery if single else line
+            return owner["order_id"], owner["revision_id"], line["order_line_id"]
+
+        sources = self.sources.read(actor, {reference(line) for line in delivery["lines"]})
         for line in delivery["lines"]:
-            source = sources[(delivery["order_id"], delivery["revision_id"], line["order_line_id"])]
+            source = sources[reference(line)]
             for field in ("item_code", "item_name", "specification"):
                 line[field] = source.get(field)
         return delivery, saved

@@ -70,6 +70,10 @@ Runtime configuration, credentials, databases, uploads and object storage stay o
 
 `scripts/backup-local.py create` creates a new backup; `restore` restores into a new database/object directory after hash checks. It does not authorize replacing a live environment. Backups contain private data and account password hashes and must not be uploaded to this source repository.
 
+## Source version and data safety
+
+The current schema is `0022_receivables`. From `0018_purchase_documents`, migrations add line dates, grouped shipments, delivery exceptions and receivables in order. Use a new disposable environment for the [example workflow](WORKFLOWS.md#english). To test preserved data, restore a complete backup and its object files into a separate empty location. Check the original downloads, quantities and financial history before considering a switch. Keep the original program and matching backup together. Do not point an older program at an upgraded database.
+
 ## Verification
 
 ```powershell
@@ -77,7 +81,7 @@ Runtime configuration, credentials, databases, uploads and object storage stay o
 .\.venv\Scripts\python.exe scripts/export-openapi.py --check
 npm run contracts:check
 npm run typecheck
-node --test scripts/test-i18n.mjs
+node --test scripts/test-i18n.mjs scripts/test-intake-review.mjs scripts/test-statement-reply.mjs tests/order-amendment-link.mjs
 node scripts/check-i18n.mjs
 npm run build
 ```
@@ -87,6 +91,13 @@ Database tests require the disposable cluster prepared above. The suite creates 
 ```powershell
 $env:FACTORYFLOW_TEST_ADMIN_CONFIG = Join-Path (Get-Location) '.runtime\development\admin.json'
 .\.venv\Scripts\python.exe -m pytest
+```
+
+For the optional chat relay tests, install the separate locked MCP environment using the [adapter guide](../apps/mcp/README.en.md). Use the same Python 3.14 interpreter version for the two environments. Keep `FACTORYFLOW_TEST_ADMIN_CONFIG` set only for the disposable cluster above. The command below loads the adapter dependencies for this test process only.
+
+```powershell
+$env:FACTORYFLOW_MCP_TEST_PYTHON = (Resolve-Path '.\apps\mcp\.venv\Scripts\python.exe').Path
+.\.venv\Scripts\python.exe -c "import site,pytest; site.addsitedir('apps/mcp/.venv/Lib/site-packages'); import mcp; raise SystemExit(pytest.main(['-ra','apps/api/tests/test_chat_mobile_stdio.py','apps/api/tests/test_chat_mobile_cycle.py']))"
 ```
 
 Omitted configuration causes skips, not successful business validation. Never use real business credentials or a customer database to run tests. Native OCR tests additionally depend on the Windows host and its language resources.

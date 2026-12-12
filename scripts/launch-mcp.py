@@ -169,7 +169,7 @@ def main():
             if result.is_error or receipt.get("status") != "pending_confirmation":
                 raise ValueError("MCP_INTAKE_NOT_PENDING")
             return
-        # Keep the seven-tool read-only entry independent of intake dependencies.
+        # Keep the read-only entry independent of intake dependencies.
         from factoryflow_mcp.intake import create_intake_server
 
         create_intake_server(credential, inbox).run(transport="stdio")

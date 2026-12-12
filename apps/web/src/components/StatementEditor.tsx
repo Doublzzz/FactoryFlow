@@ -4,6 +4,8 @@ import { api, ApiError, message, type Customer, type Statement, type StatementCa
 
 import { ItemIdentity } from "./ItemIdentity";
 import { displayUnit } from "../units";
+import { ReceivableDetail } from "./Receivables";
+import { StatementTrace } from "./StatementTrace";
 import { StatementLifecycle } from "./StatementLifecycle";
 import { StatementTemplateImport } from "./StatementTemplateImport";
 
@@ -14,10 +16,17 @@ const warnings: Record<string, string> = { PRICE_REQUIRED: "有明细尚未定�
 function validPrice(value: string | null) { return value && /^\d{1,12}(\.\d{1,4})?$/.test(value) ? value : ""; }
 const templateLabel = (item: StatementExport) => `${item.customer_template_id ? item.template_name : item.template_id === "delivery-v1" ? t("按送货分组") : t("标准明细")}${item.customer_template_id ? t(" · 模板 v{0}", [item.template_version]) : ""} · ${outputLanguage(item.locale)}`;
 
-export function StatementEditor({ customer, start, end, currency, existing, canWrite, onBack, onGuardChange }: {
+export function StatementEditor({ customer, start, end, currency, existing, canWrite, onBack, onGuardChange, onOrder, onDelivery, onOpenStatement }: {
   customer: Customer; start: string; end: string; currency: "CNY" | "USD"; existing: Statement | null; canWrite: boolean;
+  onOrder: (id: string) => void; onDelivery: (id: string) => void; onOpenStatement: (id: string) => void;
   onBack: () => void; onGuardChange: (blocked: boolean) => void;
 }) {
+  const [traceSource, setTraceSource] = useState<{ delivery_id: string; order_line_id: string } | undefined>();
+  const tracePanel = useRef<HTMLDivElement>(null);
+  function showTrace(source: { delivery_id: string; order_line_id: string }) {
+    setTraceSource({ delivery_id: source.delivery_id, order_line_id: source.order_line_id });
+    setTimeout(() => tracePanel.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
+  }
   const [saved, setSaved] = useState(existing);
   const [rows, setRows] = useState<Row[]>([]);
   const [candidates, setCandidates] = useState<StatementCandidate[]>([]);
@@ -35,9 +44,10 @@ export function StatementEditor({ customer, start, end, currency, existing, canW
   const [exports, setExports] = useState<StatementExport[]>([]);
   const [exportCursor, setExportCursor] = useState<string | null>(null);
   const [editorBusy, setBusy] = useState(true);
+  const [receivableBusy, setReceivableBusy] = useState(false);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [templateBusy, setTemplateBusy] = useState(false);
-  const busy = editorBusy || lifecycleBusy || templateBusy;
+  const busy = editorBusy || lifecycleBusy || templateBusy || receivableBusy;
   const [dirty, setDirty] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [error, setError] = useState<UiMessage>("");
@@ -59,7 +69,7 @@ export function StatementEditor({ customer, start, end, currency, existing, canW
   function adopt(data: Statement) {
     setSaved(data); setTaxMode(data.tax_mode); setTaxRate(data.tax_rate);
     setRows(data.lines.filter(line => ["included", "deferred"].includes(line.status)).map(line => ({
-      source: { ...line.source, available_quantity: line.source.quantity, cross_period: line.source.delivery_date < start },
+      source: { ...line.source, returned_quantity: "0", available_quantity: line.source.quantity, cross_period: line.source.delivery_date < start },
       external_document_number: line.external_document_number ?? "", quantity: line.quantity, unit_price: line.unit_price ?? "", reason: line.reason,
     })));
     setAdjustments(data.adjustments.map(({ status: _status, ...item }) => item));
@@ -158,7 +168,7 @@ export function StatementEditor({ customer, start, end, currency, existing, canW
   return <section className="statements-page statement-editor">
     <button className="back-button" disabled={busy || dirty || uncertain || reopening} onClick={onBack}>{t("返回客户对账")}</button>
     <div className="page-heading"><div><h1>{customer.full_name} <span className="muted">{currency}</span></h1><p>{t("对账期间：{0} 至{1}", [(start) ?? "", (end) ?? ""])}<span className="statement-version">{saved ? t("v{0} · {1}", [saved.version, closed ? saved.status === "confirmed" ? t("正式结算") : saved.status === "void" ? t("已作废") : t("已放弃") : t("对账草稿")]) : t("新对账草稿")}</span></p></div><span className={`statement-save-state${dirty ? " is-dirty" : ""}`}>{dirty ? t("有未保存修改") : saved ? t("当前版本已保存") : t("尚未保存")}</span></div>
-    <div className="statement-section-nav"><nav aria-label={t("本单操作区域")}><a href="#statement-review">{t("明细与金额")}</a>{saved ? <><a href="#statement-export">{t("Excel 导出")}</a><a href="#statement-lifecycle">{t("认可与结算")}</a></> : <><span>{t("Excel 导出")}</span><span>{t("认可与结算")}</span></>}</nav><div className="actions">
+    <div className="statement-section-nav"><nav aria-label={t("本单操作区域")}><a href="#statement-review">{t("明细与金额")}</a>{saved ? <><a href="#statement-export">{t("Excel 导出")}</a><a href="#statement-lifecycle">{t("认可与结算")}</a>{saved.status === "confirmed" && <a href="#statement-receivable">{t("应收与收款")}</a>}</> : <><span>{t("Excel 导出")}</span><span>{t("认可与结算")}</span></>}</nav><div className="actions">
       {editable && <button disabled={busy || uncertain} onClick={save}>{editorBusy || lifecycleBusy ? t("处理中…") : reopening ? t("重开并保存") : t("保存草稿")}</button>}
     </div></div>
     {error && <p className="error" role="alert">{t(error)}</p>}{notice && <p className="success" role="status">{t(notice)}</p>}
@@ -170,7 +180,7 @@ export function StatementEditor({ customer, start, end, currency, existing, canW
     <section id="statement-review" className="statement-panel" aria-labelledby="statement-review-heading" tabIndex={-1}>
     <header className="statement-panel-heading"><div><h2 id="statement-review-heading">{t("明细与金额")}{!!rows.length && <span className="count">{t("{0} 项待认可", [(rows.length) ?? ""])}</span>}</h2><p>{closed ? t("查看本单保存的明细与金额，原版本可在下方变更记录中追查。") : t("先核对数量与单价，再保存草稿。导出使用已保存的内容。")}</p></div></header>
     {!!rows.length && <div className="table-wrap statement-lines statement-lines-compact"><table><colgroup><col className="st-date"/><col className="st-item"/><col className="st-unit"/><col className="st-num"/><col className="st-num"/><col className="st-action"/></colgroup><thead><tr><th>{t("送货日期")}</th><th>{t("货物 / 单号与调整")}</th><th>{t("单位")}</th><th className="numeric">{t("本次数量")}</th><th className="numeric">{t("结算单价（{0}）", [currency])}</th><th>{t("操作")}</th></tr></thead><tbody>{rows.map((row, index) => <tr key={keyOf(row.source)}>
-      <td>{row.source.delivery_date}{row.source.cross_period && <small className="warning-text">{t("跨期未结")}</small>}</td><td><ItemIdentity line={row.source}/><details className="statement-row-details"><summary>{t("单号与调整原因{0}", [(row.external_document_number || row.reason ? t(" · 已填写") : "") ?? ""])}</summary><label>{t("客户外部送货／退货单号")}<input aria-label={t("第{0}行客户外部单号", [index + 1])} maxLength={120} placeholder={t("可留空")} value={row.external_document_number} disabled={locked} onChange={e => editRow(index, "external_document_number", e.target.value)} /></label><label>{t("调整原因")}<input aria-label={t("第{0}行调整原因", [index + 1])} maxLength={500} placeholder={t("部分数量、改价时必填")} value={row.reason} disabled={locked} onChange={e => editRow(index, "reason", e.target.value)} /></label></details></td><td>{displayUnit(row.source.canonical_unit ?? row.source.source_unit)}</td>
+      <td>{row.source.delivery_date}{row.source.cross_period && <small className="warning-text">{t("跨期未结")}</small>}</td><td><ItemIdentity line={row.source}/>{row.source.order_number && <small>{t("{0} · 第 {1} 行", [row.source.order_number, row.source.line_number])}</small>}{saved && <button className="text-button" disabled={busy} onClick={() => showTrace(row.source)}>{t("查来源与反馈")}</button>}<details className="statement-row-details"><summary>{t("单号与调整原因{0}", [(row.external_document_number || row.reason ? t(" · 已填写") : "") ?? ""])}</summary><label>{t("客户外部送货／退货单号")}<input aria-label={t("第{0}行客户外部单号", [index + 1])} maxLength={120} placeholder={t("可留空")} value={row.external_document_number} disabled={locked} onChange={e => editRow(index, "external_document_number", e.target.value)} /></label><label>{t("调整原因")}<input aria-label={t("第{0}行调整原因", [index + 1])} maxLength={500} placeholder={t("部分数量、改价时必填")} value={row.reason} disabled={locked} onChange={e => editRow(index, "reason", e.target.value)} /></label></details></td><td>{displayUnit(row.source.canonical_unit ?? row.source.source_unit)}</td>
       <td className="numeric"><input aria-label={t("第{0}行本次数量", [index + 1])} inputMode="decimal" maxLength={32} value={row.quantity} disabled={locked} onChange={e => editRow(index, "quantity", e.target.value)} /></td>
       <td className="numeric"><input aria-label={t("第{0}行结算单价", [index + 1])} inputMode="decimal" maxLength={32} placeholder={t("待定价")} value={row.unit_price} disabled={locked} onChange={e => editRow(index, "unit_price", e.target.value)} />{row.source.source_unit_price !== null && <small title={t("订单原版本的来源价格")}>{t("来源{0}", [(row.source.source_unit_price) ?? ""])}</small>}</td>
       <td>{editable && <button className="text-button" aria-label={t("移除第{0}行", [index + 1])} disabled={locked} onClick={() => change(() => setRows(rows.filter((_, i) => i !== index)))}>{t("移除")}</button>}</td>
@@ -179,7 +189,7 @@ export function StatementEditor({ customer, start, end, currency, existing, canW
     {editable && <p className="statement-section-note">{t("数量填 0 表示草稿暂缓。客户已认可但要转下期，请在「认可与结算」中办理。")}</p>}
     {editable && <details className="statement-candidates statement-candidates-compact" open={!rows.length}><summary>{t("待对账送货 · 已载入{0} 项可选", [(choices.length) ?? ""])}</summary>
       <p className="muted">{t("包含本期送货和以前未结完的数量。可逐条加入，避免把不属于本次的货物一起结算。")}</p>
-      {!!choices.length && <div className="table-wrap"><table><thead><tr><th>{t("送货日期")}</th><th>{t("货物")}</th><th className="numeric">{t("可用数量")}</th><th className="numeric">{t("来源单价（{0}）", [currency])}</th><th>{t("操作")}</th></tr></thead><tbody>{choices.map(c => <tr key={keyOf(c)}><td>{c.delivery_date}{c.cross_period && <small className="warning-text">{t("跨期未结")}</small>}</td><td><ItemIdentity line={c}/></td><td className="numeric">{c.available_quantity} {displayUnit(c.canonical_unit ?? c.source_unit)}</td><td className="numeric">{c.source_unit_price ?? t("待定价")}</td><td><button className="text-button" disabled={locked || rows.length >= 200} onClick={() => change(() => setRows([...rows, { source: c, quantity: c.available_quantity, unit_price: validPrice(c.source_unit_price), external_document_number: "", reason: "" }]))}>{t("加入")}</button></td></tr>)}</tbody></table></div>}
+      {!!choices.length && <div className="table-wrap"><table><thead><tr><th>{t("送货日期")}</th><th>{t("货物")}</th><th className="numeric">{t("可用数量")}</th><th className="numeric">{t("来源单价（{0}）", [currency])}</th><th>{t("操作")}</th></tr></thead><tbody>{choices.map(c => <tr key={keyOf(c)}><td>{c.delivery_date}{c.cross_period && <small className="warning-text">{t("跨期未结")}</small>}</td><td><ItemIdentity line={c}/>{c.order_number && <small>{t("{0} · 第 {1} 行", [c.order_number, c.line_number])}</small>}</td><td className="numeric">{c.available_quantity} {displayUnit(c.canonical_unit ?? c.source_unit)}{!!c.returned_quantity && c.returned_quantity !== "0" && <small>{t("已扣除退货 {0}", [c.returned_quantity])}</small>}</td><td className="numeric">{c.source_unit_price ?? t("待定价")}</td><td><button className="text-button" disabled={locked || rows.length >= 200} onClick={() => change(() => setRows([...rows, { source: c, quantity: c.available_quantity, unit_price: validPrice(c.source_unit_price), external_document_number: "", reason: "" }]))}>{t("加入")}</button></td></tr>)}</tbody></table></div>}
       {!choices.length && <p className="muted">{t("当前页没有可加入的送货明细。")}</p>}{cursor && <button className="secondary" disabled={locked} onClick={() => void run(async () => { const page = await api.statementCandidates(customer.id, start, end, saved?.id, cursor, currency); setCandidates(old => [...old, ...page.items]); setCursor(page.next_cursor); })}>{t("继续加载送货")}</button>}
     </details>}
     <div className="statement-bottom"><div>
@@ -215,10 +225,12 @@ export function StatementEditor({ customer, start, end, currency, existing, canW
       {exportCursor && <button className="text-button" disabled={busy || uncertain} onClick={() => void run(() => exportList(saved.id, true))}>{t("加载更早导出")}</button>}
       </details>}
     </section>}
-    {saved && <StatementLifecycle statement={saved} exports={exports} canWrite={canWrite} disabled={editorBusy || templateBusy || dirty || uncertain || reopening} onRefresh={() => initialize(true)} onGuardChange={setLifecycleBusy} />}
+    {traceSource && <div ref={tracePanel}><StatementTrace key={`${traceSource.delivery_id}/${traceSource.order_line_id}`} customerId={customer.id} initialSource={traceSource} onOpen={onOpenStatement} onOrder={onOrder} onDelivery={onDelivery} /></div>}
+    {saved?.status === "confirmed" && <ReceivableDetail key={saved.id} statementId={saved.id} canWrite={canWrite} disabled={editorBusy || lifecycleBusy || templateBusy} onGuardChange={setReceivableBusy} />}
+    {saved && <StatementLifecycle onTrace={showTrace} statement={saved} exports={exports} canWrite={canWrite} disabled={editorBusy || templateBusy || receivableBusy || dirty || uncertain || reopening} onRefresh={() => initialize(true)} onGuardChange={setLifecycleBusy} />}
     <section className="statement-secondary-panel" aria-label={t("设置与变更记录")}><h2>{t("设置与变更记录")}</h2>
     {canWrite && <details className="statement-options"><summary>{t("客户默认设置")}</summary><p className="muted">{t("记住当前计价方式、税率和 Excel 排版。税费用于以后新建的草稿，排版用于之后的导出，旧文件保持原样。")}</p><div className="statement-filters"><label>{t("对账截止日（可留空）")}<input type="number" min={1} max={31} value={cycleDay} disabled={busy || uncertain} onChange={e => setCycleDay(e.target.value)} /></label><button className="secondary" disabled={busy || uncertain} onClick={() => void run(async () => { const body = { expected_version: settings?.version ?? 0, cycle_day: cycleDay ? Number(cycleDay) : null, tax_mode: taxMode, tax_rate: taxRate, ...templateChoice, reason: "人工保存客户默认设置" }; const updated = await api.saveStatementSettings(customer.id, body, commandKey({ action: "settings", ...body })); setSettings(updated); setNotice(msg("客户默认设置已保存。")); }, true)}>{t("记住这些设置")}</button></div></details>}
-    {saved && <details className="statement-options"><summary>{t("变更记录与作废")}</summary><ol>{saved.history.map(item => <li key={item.version}>v{item.version} · {({ create: t("创建"), save: t("保存"), reopen: t("重开"), abandon: t("放弃"), void: t("作废"), source_void: t("来源送货作废") } as Record<string, string>)[item.action] ?? item.action} · {item.reason || t("无额外说明")}<details><summary>{t("查看当时明细")}</summary><div className="table-wrap"><table><thead><tr><th>{t("货物")}</th><th>{t("规格")}</th><th>{t("外部单号")}</th><th>{t("数量")}</th><th>{t("单价")}</th><th>{t("状态")}</th></tr></thead><tbody>{[...(item.snapshot.lines as Statement["lines"] | undefined ?? []), ...(item.snapshot.settlement_lines as Statement["settlement_lines"] | undefined ?? [])].map((line, index) => <tr key={`${keyOf(line)}/${index}`}><td>{line.source.item_code} {line.source.item_name ?? line.source.description}</td><td>{line.source.specification}</td><td>{line.external_document_number || "—"}</td><td>{line.quantity}</td><td>{line.unit_price ?? t("待定价")}</td><td>{({ included: t("计入"), deferred: t("暂缓"), released: t("已释放"), source_void: t("来源已作废") })[line.status]}</td></tr>)}</tbody></table></div></details></li>)}</ol>
+    {saved && <details className="statement-options"><summary>{t("变更记录与作废")}</summary><ol>{saved.history.map(item => <li key={item.version}>v{item.version} · {({ create: t("创建"), save: t("保存"), reopen: t("重开"), abandon: t("放弃"), void: t("作废"), source_void: t("来源送货作废"), apply_reply: t("按客户回复批量选入本期") } as Record<string, string>)[item.action] ?? item.action} · {item.reason || t("无额外说明")}<details><summary>{t("查看当时明细")}</summary><div className="table-wrap"><table><thead><tr><th>{t("货物")}</th><th>{t("规格")}</th><th>{t("外部单号")}</th><th>{t("数量")}</th><th>{t("单价")}</th><th>{t("状态")}</th></tr></thead><tbody>{[...(item.snapshot.lines as Statement["lines"] | undefined ?? []), ...(item.snapshot.settlement_lines as Statement["settlement_lines"] | undefined ?? [])].map((line, index) => <tr key={`${keyOf(line)}/${index}`}><td>{line.source.item_code} {line.source.item_name ?? line.source.description}</td><td>{line.source.specification}</td><td>{line.external_document_number || "—"}</td><td>{line.quantity}</td><td>{line.unit_price ?? t("待定价")}</td><td>{({ included: t("计入"), deferred: t("暂缓"), released: t("已释放"), source_void: t("来源已作废") })[line.status]}</td></tr>)}</tbody></table></div></details></li>)}</ol>
       {canWrite && !dirty && saved.status !== "confirmed" && <div className="actions">{closed ? <button className="secondary" disabled={busy || uncertain} onClick={() => { setReopening(true); setDirty(true); setNotice(msg("重新选择本次要结算的送货，填写修改说明，再重开并保存。")); }}>{t("重开此对账单")}</button> : <><label>{t("作废或放弃原因")}<input aria-label={t("作废或放弃原因")} value={reason} maxLength={500} disabled={busy || uncertain} onChange={e => setReason(e.target.value)} /></label><button className="danger" disabled={busy || uncertain || !reason.trim() || reopening} onClick={() => void run(async () => { const body = { expected_version: saved.version, reason }; const key = commandKey({ action: exports.length ? "void" : "abandon", id: saved.id, ...body }); const data = await api.closeStatement(saved.id, body, key, !!exports.length); adopt(data); pending.current = null; setUncertain(false); await exportList(data.id).catch(() => setNotice(msg("状态已保存，请刷新导出记录。"))); }, true)}>{exports.length ? t("作废对账草稿") : t("放弃草稿")}</button></>}</div>}
     </details>}
     </section>

@@ -6,6 +6,7 @@ from bisect import bisect_right
 from statistics import mean, median
 
 from factoryflow.kernel.quantity import confirm_quantity
+from factoryflow.modules.documents.domain.chat_headers import labeled_value
 
 _LABELS = {
     "description": (
@@ -48,14 +49,13 @@ _LABELS = {
     "unit": ("单位", "计量单位", "unit", "uom"),
     "source_unit_price": ("单价", "含税单价", "price", "unitprice"),
     "source_amount": ("金额", "含税金额", "amount", "total"),
+    "due_date": ("交期", "交货日期", "交貨日期", "deliverydate", "duedate"),
     "ignored": (
         "序号",
         "编号",
         "物料号",
         "税率",
         "备注",
-        "交期",
-        "交货日期",
         "no",
         "itemno",
         "remarks",
@@ -834,6 +834,11 @@ def _proposal(record, kinds, cell_bounds=None):
         "source_unit_price": _source_price(record.get("source_unit_price", [])),
         "source_amount": _source_price(record.get("source_amount", [])),
     }
+    if "due_date" in kinds:
+        observed_due = _cell_text(record.get("due_date", []))
+        proposal["due_date"] = (
+            (labeled_value("due_date", observed_due) or observed_due) if observed_due else None
+        )
     if set(kinds) & {"item_code", "specification"} and all(
         kinds.count(kind) <= 1 for kind in ("item_code", "description", "specification")
     ):

@@ -4,8 +4,9 @@ import base64
 import binascii
 import hashlib
 import json
+import re
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from uuid import UUID
 
 from factoryflow.kernel.contracts import BusinessError
@@ -18,6 +19,7 @@ from factoryflow.modules.statements.domain.draft import (
     source_key,
 )
 from factoryflow.modules.statements.domain.lifecycle import confirmed_price, quantity, token
+from factoryflow.modules.statements.domain.reply import propose
 
 
 class StatementLifecycle:
@@ -63,6 +65,108 @@ class StatementLifecycle:
         with self.read_transaction() as work:
             work.customers.require(actor, customer)
             return work.lifecycle.page(actor, kind, customer, cursor, limit)
+
+    def trace_search(self, actor, customer, query=None, *, file_sha256=None):
+        if file_sha256 is not None:
+            if query is not None or not re.fullmatch(r"[a-f0-9]{64}", file_sha256):
+                raise BusinessError("INVALID_INPUT")
+            with self.read_transaction() as work:
+                work.customers.require(actor, customer)
+                return {
+                    "items": work.lifecycle.trace_sources(actor, customer, file_sha256=file_sha256)
+                }
+        if not isinstance(query, str) or not query.strip() or len(query) > 300:
+            raise BusinessError("INVALID_INPUT")
+        query = query.strip()
+        # Accept the existing Excel footer pasted with its descriptive label.
+        identifiers = re.findall(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", query)
+        with self.read_transaction() as work:
+            work.customers.require(actor, customer)
+            matches = work.lifecycle.trace_sources(actor, customer, query=query)
+            if not matches and len(identifiers) == 1 and not query.startswith("FF:"):
+                matches = work.lifecycle.trace_sources(
+                    actor, customer, query=identifiers[0].lower()
+                )
+            return {"items": matches}
+
+    def trace_source(self, actor, customer, delivery, line):
+        with self.read_transaction() as work:
+            work.customers.require(actor, customer)
+            sources = work.lifecycle.trace_sources(actor, customer, delivery=delivery, line=line)
+            if not sources:
+                raise BusinessError("STATEMENT_TRACE_NOT_FOUND", 404)
+            related = work.lifecycle.trace_related(actor, customer, delivery, line)
+            records = {
+                kind: [work.lifecycle.get(actor, kind, identifier) for identifier in related[kind]]
+                for kind in ("approvals", "reviews", "allocations", "review_transfers")
+            }
+            statement_ids = {str(i) for i in related["statements"]}
+            for values in records.values():
+                statement_ids.update(row["statement_id"] for row in values)
+            if len(statement_ids) > 100:
+                raise BusinessError("STATEMENT_TRACE_TOO_LARGE", 409)
+            statements = [
+                work.statements.get(actor, identifier) for identifier in sorted(statement_ids)
+            ]
+            evidence = {}
+            for identifier in statement_ids:
+                for row in work.lifecycle.rows(actor, "evidence", statement=identifier):
+                    evidence[row["id"]] = row
+            for approval in records["approvals"]:
+                for identifier in (
+                    approval["sent_id"],
+                    approval["feedback_id"],
+                    (approval.get("correction") or {}).get("evidence_id"),
+                ):
+                    if identifier and identifier not in evidence:
+                        row = work.lifecycle.get(actor, "evidence", identifier)
+                        if row["customer_id"] != str(customer):
+                            raise BusinessError("STATEMENT_SOURCE_INVALID", 409)
+                        evidence[identifier] = row
+            entity_ids = {r["id"] for values in records.values() for r in values}
+            history = [
+                h
+                for identifier in sorted(statement_ids)
+                for h in work.lifecycle.history(actor, identifier)
+                if h["entity_id"] in entity_ids
+            ]
+            key = (str(delivery), str(line))
+            returned = work.deliveries.returned(actor, [key]).get(key, Decimal(0))
+            approvals = records["approvals"]
+            approved = sum((Decimal(a["quantity"]) for a in approvals), Decimal(0))
+            settled = sum((Decimal(a["settled_quantity"]) for a in approvals), Decimal(0))
+            allocation_ids = {row["id"] for row in records["allocations"]}
+            allocation_amounts = {}
+            for statement in statements:
+                for snapshot in [h["snapshot"] for h in statement["history"]] + [statement]:
+                    lines = snapshot.get("settlement_lines", [])
+                    offset = len(snapshot.get("lines", []))
+                    amounts = snapshot.get("calculation", {}).get("line_amounts", [])
+                    for index, row in enumerate(lines, offset):
+                        # Keep the original statement index even when other sources share it.
+                        if row["allocation_id"] not in allocation_ids:
+                            continue
+                        if index < len(amounts) and amounts[index] is not None:
+                            allocation_amounts[row["allocation_id"]] = amounts[index]
+            return {
+                **sources[0],
+                "statements": statements,
+                "pending_quantity": canonical(approved - settled),
+                "allocation_amounts": allocation_amounts,
+                "lifecycle": {**records, "evidence": list(evidence.values()), "history": history},
+                "returned_quantity": canonical(returned),
+                "approved_quantity": canonical(approved),
+                "settled_quantity": canonical(settled),
+                "reserved_quantity": canonical(
+                    sum((Decimal(a["reserved_quantity"]) for a in approvals), Decimal(0))
+                ),
+                "available_quantity": canonical(
+                    sum((Decimal(a["available_quantity"]) for a in approvals), Decimal(0))
+                ),
+                "review_quantity": canonical(
+                    sum((Decimal(r["remaining_quantity"]) for r in records["reviews"]), Decimal(0))
+                ),
+            }
 
     def evidence(self, actor, key, identifier, kind, body):
         actor.require_write()
@@ -173,7 +277,7 @@ class StatementLifecycle:
         line["quantity"] = canonical(Decimal(line["quantity"]) - q)
         line["status"] = "included" if Decimal(line["quantity"]) else "released"
         line["reason"] = body["reason"]
-        work.statements.write_lines(actor, current["id"], current["customer_id"], current["lines"])
+        work.statements.consume_line(actor, current["id"], line)
         return original, q
 
     def command(self, actor, key, identifier, action, body):
@@ -192,7 +296,9 @@ class StatementLifecycle:
                 body["expected_version"],
                 draft=action != "correct_settlement",
             )
-            if action == "approve":
+            if action == "apply_reply":
+                result = self.apply_reply(work, actor, current, body)
+            elif action == "approve":
                 result = self.approve(work, actor, current, body)
             elif action == "review":
                 result = self.review(work, actor, current, body)
@@ -208,7 +314,172 @@ class StatementLifecycle:
                 result = self.correct_settlement(work, actor, current, body)
             else:
                 raise ValueError("unsupported statement command")
+            if action in {"approve", "review", "reserve"}:
+                self.touch(work, actor, current, action, body["reason"])
             return self.finish(work, actor, key, action, identifier, result)
+
+    def reply_preview(
+        self,
+        actor,
+        identifier,
+        feedback_id,
+        delivery_id=None,
+        order_line_id=None,
+        *,
+        reply_text=None,
+    ):
+        with self.read_transaction() as work:
+            current = work.statements.get(actor, identifier, history=False)
+            return self.reply_plan(
+                work, actor, current, feedback_id, delivery_id, order_line_id, reply_text=reply_text
+            )
+
+    @staticmethod
+    def reply_plan(
+        work, actor, current, feedback_id, delivery_id, order_line_id, *, reply_text=None
+    ):
+        # Only a registered reply may produce a token. Never invent missing evidence.
+        rows = work.lifecycle.rows(actor, "evidence", statement=current["id"])
+        if (reply_text is None) == (feedback_id is None):
+            raise BusinessError("STATEMENT_EVIDENCE_MISMATCH", 409)
+        feedback = None
+        if feedback_id is not None:
+            if not rows or rows[-1]["id"] != str(feedback_id) or rows[-1]["kind"] != "feedback":
+                raise BusinessError("STATEMENT_EVIDENCE_MISMATCH", 409)
+            feedback = rows[-1]
+            reply_text = feedback["note"]
+        history = rows[:-1] if feedback else rows
+        if not history or history[-1]["kind"] != "sent":
+            raise BusinessError("STATEMENT_REPLY_MANUAL", 409)
+        sent = history[-1]
+        exported = work.exports.get(actor, sent["export_id"])
+        if (
+            current["status"] != "draft"
+            or current["adjustments"]
+            or current["approval_refs"]
+            or current["settlement_lines"]
+            or current["calculation"]["total"] is None
+            or any(
+                r["status"] != "included"
+                or r["source"].get("currency", "CNY") != current["currency"]
+                for r in current["lines"]
+            )
+            or any(r["occurred_on"] > sent["occurred_on"] for r in history[:-1])
+            or sent["statement_version"] != current["version"]
+            or sent["customer_id"] != current["customer_id"]
+            or (
+                feedback
+                and (
+                    feedback["object_hash"]
+                    or feedback["occurred_on"] < sent["occurred_on"]
+                    or feedback["statement_version"] != current["version"]
+                    or feedback["customer_id"] != current["customer_id"]
+                )
+            )
+            or not exported["current"]
+            or exported["status"] != "ready"
+            or exported["snapshot"]["statement"] != current
+            or work.lifecycle.rows(actor, "review_transfers", statement=current["id"])
+        ):
+            raise BusinessError("STATEMENT_REPLY_MANUAL", 409)
+        proposal = propose(current, reply_text, delivery_id, order_line_id)
+        total = current["calculation"]["total"]
+        result = proposal | {
+            "statement_id": current["id"],
+            "expected_version": current["version"],
+            "sent_id": sent["id"],
+            "currency": current["currency"],
+            "original_total": total,
+            "total_difference": None,
+        }
+        if proposal["status"] == "ready":
+            with localcontext() as context:
+                context.prec = 64
+                difference = Decimal(total) - Decimal(proposal["calculation"]["total"])
+            result["total_difference"] = format(difference, ".2f")
+        if feedback is None:
+            return result
+        result.update(feedback_id=feedback["id"], token=None)
+        if proposal["status"] == "ready":
+            result["token"] = token(
+                {
+                    "plan": result,
+                    "evidence": [r["id"] for r in rows],
+                    "export": sent["export_id"],
+                    "reply": feedback["note"],
+                }
+            )
+        return result
+
+    def apply_reply(self, work, actor, current, body):
+        if body["confirmed"] is not True:
+            raise BusinessError("STATEMENT_REPLY_CONFIRMATION_REQUIRED", 409)
+        plan = self.reply_plan(
+            work,
+            actor,
+            current,
+            body["feedback_id"],
+            body.get("delivery_id"),
+            body.get("order_line_id"),
+        )
+        if plan["token"] != body["preview_token"] or plan["status"] != "ready":
+            raise BusinessError("STATEMENT_PREVIEW_STALE", 409)
+        proof = {"feedback_id": plan["feedback_id"], "sent_id": plan["sent_id"], "lines": []}
+        approvals = reviews = 0
+        for row in plan["lines"]:
+            source = {"delivery_id": row["delivery_id"], "order_line_id": row["order_line_id"]}
+            receipt = source | {"quote": row["quote"]}
+            if row["approved_quantity"] != "0":
+                approval = self.record_approval(
+                    work,
+                    actor,
+                    current,
+                    source
+                    | {
+                        "quantity": row["approved_quantity"],
+                        "unit_price": row["unit_price"],
+                        "target_start": current["period_start"],
+                        "target_end": current["period_end"],
+                        "sent_id": plan["sent_id"],
+                        "feedback_id": plan["feedback_id"],
+                        "reason": body["reason"],
+                    },
+                )
+                allocation = self.reserve(
+                    work,
+                    actor,
+                    current,
+                    {
+                        "approval_id": approval["id"],
+                        "approval_version": approval["version"],
+                        "quantity": row["approved_quantity"],
+                        "reason": body["reason"],
+                    },
+                )
+                receipt.update(approval_id=approval["id"], allocation_id=allocation["id"])
+                approvals += 1
+            if row["review_quantity"] != "0":
+                review = self.review(
+                    work,
+                    actor,
+                    current,
+                    source
+                    | {
+                        "quantity": row["review_quantity"],
+                        "reason": row["quote"],
+                    },
+                )
+                receipt["review_id"] = review["id"]
+                reviews += 1
+            proof["lines"].append(receipt)
+        work.statements.update(actor, current["id"], current)
+        work.statements.event(actor, current["id"], "apply_reply", body["reason"], reply=proof)
+        return {
+            "statement_id": current["id"],
+            "version": current["version"] + 1,
+            "approval_count": approvals,
+            "review_count": reviews,
+        }
 
     def approve(self, work, actor, current, body):
         sent = work.lifecycle.get(actor, "evidence", body["sent_id"])
@@ -245,6 +516,9 @@ class StatementLifecycle:
             "external_document_number", ""
         ) != sent_line.get("external_document_number", ""):
             raise BusinessError("STATEMENT_EXTERNAL_NUMBER_MISMATCH", 409)
+        return self.record_approval(work, actor, current, body)
+
+    def record_approval(self, work, actor, current, body):
         p = confirmed_price(body["unit_price"])
         start, end = period(body["target_start"], body["target_end"])
         source, q = self.consume(work, actor, current, body)
@@ -258,9 +532,9 @@ class StatementLifecycle:
                 "customer_id": current["customer_id"],
                 "delivery_id": source["delivery_id"],
                 "order_line_id": source["order_line_id"],
-                "external_document_number": sent_line.get("external_document_number", ""),
-                "sent_id": sent["id"],
-                "feedback_id": feedback["id"],
+                "external_document_number": source.get("external_document_number", ""),
+                "sent_id": body["sent_id"],
+                "feedback_id": body["feedback_id"],
                 "quantity": q,
                 "unit_price": p,
                 "target_start": start,
@@ -275,7 +549,6 @@ class StatementLifecycle:
         work.lifecycle.approve_transfers(
             actor, current["id"], source, q, body["reason"], result["id"]
         )
-        self.touch(work, actor, current, "approve", body["reason"])
         return result
 
     def review(self, work, actor, current, body):
@@ -308,7 +581,6 @@ class StatementLifecycle:
             )
         else:
             result = work.lifecycle.get(actor, "reviews", transfers[0]["review_id"])
-        self.touch(work, actor, current, "review", body["reason"])
         return result
 
     def claim_review(self, work, actor, current, body):
@@ -389,7 +661,6 @@ class StatementLifecycle:
                 "reason": body["reason"],
             },
         )
-        self.touch(work, actor, current, "reserve", body["reason"])
         return result
 
     def release(self, work, actor, current, body):
@@ -414,11 +685,24 @@ class StatementLifecycle:
             blockers.append("STATEMENT_FEES_UNKNOWN")
         if body["reconfirmation"] == "unknown":
             blockers.append("STATEMENT_RECONFIRMATION_UNKNOWN")
-        if body["reconfirmation"] == "received" and not any(
-            e["kind"] == "feedback"
-            for e in work.lifecycle.rows(actor, "evidence", statement=current["id"])
-        ):
-            blockers.append("STATEMENT_RECONFIRMATION_EVIDENCE_REQUIRED")
+        evidence = work.lifecycle.rows(actor, "evidence", statement=current["id"])
+        selected = body.get("reconfirmation_evidence_id")
+        if body["reconfirmation"] == "received":
+            # Existing manual clients can still attest to their feedback set.
+            # A reply batch needs a separate signature for the resulting version.
+            choices = {
+                e["id"]
+                for e in evidence
+                if e["kind"] == "feedback" and e["statement_version"] == current["version"]
+            }
+            if (
+                not choices
+                or (selected is not None and str(selected) not in choices)
+                or (selected is None and work.statements.has_reply_batch(actor, current["id"]))
+            ):
+                blockers.append("STATEMENT_RECONFIRMATION_EVIDENCE_REQUIRED")
+        elif selected is not None:
+            blockers.append("STATEMENT_EVIDENCE_MISMATCH")
         if any(x["status"] == "needs_review" for x in current["adjustments"]):
             blockers.append("STATEMENT_ADJUSTMENTS_REVIEW")
         total = current["calculation"]["total"]
@@ -426,7 +710,13 @@ class StatementLifecycle:
             blockers.append("STATEMENT_AMOUNT_UNCONFIRMED")
         allocations = work.lifecycle.rows(actor, "allocations", statement=current["id"])
         approvals = work.lifecycle.rows(actor, "approvals", statement=current["id"])
-        if not any(x["status"] == "reserved" for x in allocations) and not approvals:
+        # An explicit transfer of all approvals to a different period may close at zero.
+        # Cancelling all current selections alone does not authorize an empty settlement.
+        carried = approvals and all(
+            (a["target_start"], a["target_end"]) != (current["period_start"], current["period_end"])
+            for a in approvals
+        )
+        if not any(x["status"] == "reserved" for x in allocations) and not carried:
             blockers.append("STATEMENT_EMPTY_SETTLEMENT")
         inputs = {k: v for k, v in body.items() if k != "preview_token"}
         return {
@@ -435,6 +725,7 @@ class StatementLifecycle:
                     "statement": current,
                     "allocations": allocations,
                     "approvals": approvals,
+                    "evidence": [row["id"] for row in evidence],
                     "input": inputs,
                 }
             ),
@@ -470,7 +761,13 @@ class StatementLifecycle:
         work.lifecycle.confirmed_header(
             actor, current["id"], body["fees_confirmed"], body["reconfirmation"]
         )
-        work.statements.event(actor, current["id"], "settle", body["reason"])
+        work.statements.event(
+            actor,
+            current["id"],
+            "settle",
+            body["reason"],
+            reconfirmation_evidence_id=body.get("reconfirmation_evidence_id"),
+        )
         return work.statements.get(actor, current["id"])
 
     @staticmethod
@@ -601,6 +898,10 @@ class StatementLifecycle:
         if (
             body["cause"] not in ("entry_error", "customer_change")
             or not body["no_downstream_effects"]
+        ):
+            blockers.append("STATEMENT_DOWNSTREAM_EFFECTS")
+        if (work.receivables is not None and work.receivables.downstream(actor, current["id"])) or (
+            work.deliveries.returned(actor, [source_key(approval)]).get(source_key(approval))
         ):
             blockers.append("STATEMENT_DOWNSTREAM_EFFECTS")
         # A later formal use of this approval requires a separately designed reversal.

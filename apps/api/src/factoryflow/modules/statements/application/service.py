@@ -24,6 +24,7 @@ class StatementWork:
     exports: object = None
     lifecycle: object = None
     templates: object = None
+    receivables: object = None
 
 
 class StatementService:
@@ -47,6 +48,7 @@ class StatementService:
         }
         orders = work.orders.read(actor, refs)
         allocated = work.statements.allocated(actor, keys, identifier)
+        returned = work.deliveries.returned(actor, keys)
         previous = {source_key(line): line for line in current["lines"]} if current else {}
         result = []
         for line in body["lines"]:
@@ -67,7 +69,9 @@ class StatementService:
                 and quantity != quantity.to_integral_value()
             ):
                 raise BusinessError("UNIT_REQUIRES_INTEGER_QUANTITY")
-            if quantity > Decimal(src["quantity"]) - allocated.get(key, Decimal(0)):
+            if quantity > Decimal(src["quantity"]) - allocated.get(key, Decimal(0)) - returned.get(
+                key, 0
+            ):
                 raise BusinessError("STATEMENT_QUANTITY_EXCEEDED", 409)
             try:
                 source_price = price(origin["source_unit_price"])
@@ -251,6 +255,7 @@ class StatementService:
             used = work.statements.allocated(
                 actor, [source_key(s) for s in page["items"]], statement_id
             )
+            returned = work.deliveries.returned(actor, [source_key(s) for s in page["items"]])
             for item in page["items"]:
                 origin = orders[(item["order_id"], item["revision_id"], item["order_line_id"])]
                 item.update(
@@ -266,8 +271,10 @@ class StatementService:
                         )
                     }
                 )
+                received_back = returned.get(source_key(item), Decimal(0))
+                item["returned_quantity"] = canonical(received_back)
                 item["available_quantity"] = canonical(
-                    Decimal(item["quantity"]) - used.get(source_key(item), 0)
+                    Decimal(item["quantity"]) - used.get(source_key(item), 0) - received_back
                 )
                 item["cross_period"] = item["delivery_date"] < start
                 item.pop("organization_id", None)

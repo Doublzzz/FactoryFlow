@@ -4,6 +4,7 @@ from decimal import Decimal
 from io import BytesIO
 from math import ceil
 
+from factoryflow.modules.statements.adapters.trace_excel import add_trace_index
 from factoryflow.modules.statements.domain.templates import TEMPLATES
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -317,5 +318,6 @@ def render_excel(snapshot, template_content=None):
         f"第 &P 页 / 共 &N 页 · 对账{display_label}", f"Page &P of &N · Statement {display_label}"
     )
     stream = BytesIO()
+    add_trace_index(book, snapshot)
     book.save(stream)
     return stream.getvalue()

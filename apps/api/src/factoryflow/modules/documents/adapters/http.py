@@ -1,4 +1,5 @@
 import base64
+from operator import is_none, not_
 from typing import Annotated, Literal
 from urllib.parse import unquote
 from uuid import UUID
@@ -25,6 +26,7 @@ class ExtractionResult(StrictDTO):
 
 
 class CandidateLine(StrictDTO):
+    due_date: str | None = Field(default=None, exclude_if=is_none)
     description: str
     item_code: str | None = None
     item_name: str | None = None
@@ -33,6 +35,19 @@ class CandidateLine(StrictDTO):
     unit: str | None
     source_unit_price: str | None
     source_amount: str | None
+    review_reasons: list[str] = Field(default_factory=list, exclude_if=not_)
+
+
+class PrintedRow(StrictDTO):
+    page: int = Field(ge=1, le=5)
+    source_text: str
+    bounds: list[float]
+    ordinal: int | None = None
+    item_code: str | None = None
+    quantity: str | None = None
+    due_date: str | None = None
+    work_order: str | None = None
+    source_amount: str | None = None
 
 
 class CandidateWarning(StrictDTO):
@@ -46,6 +61,10 @@ class Candidate(StrictDTO):
     currency: str
     lines: list[CandidateLine]
     warnings: list[CandidateWarning] = Field(default_factory=list)
+    printed_total_quantity: str | None = Field(default=None, exclude_if=is_none)
+    printed_total_amount: str | None = Field(default=None, exclude_if=is_none)
+    printed_line_count: int | None = Field(default=None, gt=0, exclude_if=is_none)
+    printed_rows: list[PrintedRow] = Field(default_factory=list, exclude_if=not_)
 
 
 class ExtractionPage(StrictDTO):

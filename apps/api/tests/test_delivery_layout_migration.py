@@ -88,6 +88,8 @@ def test_0007_upgrade_rolls_back_and_preserves_order_evidence(pg, tmp_path):
                 conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
                 == REVISION
             )
+        for line in original_order["lines"]:
+            line["due_date"] = None
         initial = runtime.delivery_layouts.get(actor)
         assert initial["version"] == 0
         assert initial["config"] == default_layout()

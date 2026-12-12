@@ -25,7 +25,7 @@ async def run(root, order_number):
     )
     async with Client(params, read_timeout_seconds=30) as client:
         listing = await client.list_tools()
-        assert len(listing.tools) == 9
+        assert len(listing.tools) == 13
 
         async def call(name, args):
             result = await client.call_tool(name, args)

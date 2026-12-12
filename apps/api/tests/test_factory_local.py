@@ -122,6 +122,13 @@ def test_runtime_settings_use_current_bundle_ocr_and_private_paths(factory, tmp_
     configured, _ = factory.environment(root)
     assert configured.statement_ai_key_file == key
     assert configured.statement_ai_evidence_root == root / "ai-evidence"
+    assert configured.chat_require_single_source_confirmation is False
+    policy = factory.BASE / "chat-order-policy.json"
+    factory.save(policy, {"chat_require_single_source_confirmation": True})
+    assert factory.environment(root)[0].chat_require_single_source_confirmation is True
+    factory.save(policy, {"chat_require_single_source_confirmation": "false"})
+    with pytest.raises(ValueError, match="CHAT_SINGLE_SOURCE_CONFIGURATION_INVALID"):
+        factory.environment(root)
 
 
 def test_cluster_start_failure_stops_only_verified_new_cluster(factory, monkeypatch):

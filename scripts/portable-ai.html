@@ -10,7 +10,7 @@
 <p class="muted">保存前请先保存 FF 页面里的录入。Key 仅以本机文件保存在本包 data/private 中，不会回显。勿把使用后的 data 目录发给别人。</p></section>
 <section><h2>豆包 / WorkBuddy 只读连接</h2><p>创建专用只读账号，供客户端查询本包数据。客户端使用自己的模型和登录／Key；此处不会替它配置模型。</p>
 <label><input id="synthetic" type="checkbox"> 本包当前只放合成测试数据</label><button id="mcp">创建或刷新只读连接</button>
-<div id="connection" hidden><label for="client-config">客户端 JSON 配置（不含密码或 API Key）</label><textarea id="client-config" readonly></textarea><button class="secondary" id="copy">复制配置</button><p class="muted">完整文件也保存在 data/mcp-client.json。连接后应看到 7 个只读工具。换解压目录或恢复备份后，重新点击上面的按钮并更新客户端配置。</p><details><summary>客户端分栏填写时</summary><p class="muted">类型 stdio；环境变量留空。命令与参数逐项如下：</p><pre id="fields"></pre></details></div>
+<div id="connection" hidden><label for="client-config">客户端 JSON 配置（不含密码或 API Key）</label><textarea id="client-config" readonly></textarea><button class="secondary" id="copy">复制配置</button><p class="muted">完整文件也保存在 data/mcp-client.json。连接后应看到 11 个只读工具，包括交货和未收款晨报、客户改单建议和对账倒查。只读连接不能接收手机确认。换解压目录或恢复备份后，重新点击上面的按钮并更新客户端配置。</p><details><summary>客户端分栏填写时</summary><p class="muted">类型 stdio；环境变量留空。命令与参数逐项如下：</p><pre id="fields"></pre></details></div>
 <p class="muted">客户端会接收被查询的业务资料，可能交给其云端模型。最后仍回 FF 人工确认业务处理。</p></section>
 <section><h2>收订单原件连接</h2><p>当前仅供合成数据测试。把订单文件放入下方“收单投递”文件夹，再让客户端“收订单原件”。文件将进入 FF 待核对，核对无误后由您在 FF 确认订单。</p><p class="path" id="intake-directory"></p>
 <label><input id="intake-synthetic" type="checkbox"> 本包当前只放合成测试数据</label><button id="intake">创建或刷新收订单原件连接</button>

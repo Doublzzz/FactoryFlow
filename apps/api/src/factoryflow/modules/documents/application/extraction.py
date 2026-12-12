@@ -116,7 +116,7 @@ class ExtractionService:
         )
         trace.update(
             format="extraction-trace-v1",
-            parser_version="purchase-sheet-v2" if is_sheet else "table-rows-v15",
+            parser_version="purchase-sheet-v2" if is_sheet else "table-rows-v18",
             original_sha256=row["original_sha256"],
         )
         if not is_sheet:

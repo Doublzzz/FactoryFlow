@@ -9,6 +9,7 @@ from factoryflow.modules.fulfillment.adapters.print_renderer import (
     PRINT_SCRIPT_URL,
     localized_defaults,
     render_delivery,
+    source_revisions,
 )
 
 
@@ -52,7 +53,7 @@ def render_archive_delivery(
     evidence = (
         '<div class="archive-mark">工作文件 · 生成时快照<br>'
         f"生成时状态：{state} · 送货版本 v{e(delivery['version'])} · 模板版本 v{e(version)}<br>"
-        f"来源确认版本：{e(delivery['revision_id'])}<br>"
+        f"来源确认版本：{e(source_revisions(delivery))}<br>"
         "此离线副本仅记录生成时内容；后续修订或作废不会自动更新。</div>"
     )
     if locale == "en":
@@ -61,7 +62,7 @@ def render_archive_delivery(
             '<div class="archive-mark">Work file · Snapshot at generation<br>'
             f"State at generation: {state} · Delivery v{e(delivery['version'])} "
             f"· Layout v{e(version)}<br>"
-            f"Source confirmation revision: {e(delivery['revision_id'])}<br>"
+            f"Source confirmation revision: {e(source_revisions(delivery))}<br>"
             "This offline copy keeps its original contents; later changes or voids "
             "do not update it.</div>"
         )

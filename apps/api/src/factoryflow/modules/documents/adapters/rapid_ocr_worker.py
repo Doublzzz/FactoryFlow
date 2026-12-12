@@ -222,6 +222,23 @@ def blocks(output):
     return {"text": "\n".join(texts), "lines": lines, "language": ""}
 
 
+def upright_outliers(crops, predictions, threshold):
+    """Preserve short cells on an upright page. A half-turn can make 900 look like 006."""
+    if not predictions or len(predictions) != len(crops):
+        return []
+    anchors, flipped = 0, []
+    for index, (crop, (angle, score)) in enumerate(zip(crops, predictions, strict=True)):
+        h, w = crop.shape[:2]
+        if angle == "0" and score > threshold and w >= 2.5 * h:
+            anchors += 1
+        if angle == "180" and score > threshold:
+            # Keep the classifier for mixed sheets or a strong contrary reading.
+            if w > 2 * h or score >= 0.98 or len(flipped) == 2:
+                return []
+            flipped.append(index)
+    return flipped if anchors >= 20 else []
+
+
 def run(page):
     paths = verify_assets()
     from rapidocr import RapidOCR
@@ -239,7 +256,16 @@ def run(page):
     for kind, path in paths.items():
         params[f"{kind.title()}.model_path"] = str(path)
         params[f"{kind.title()}.engine_type"] = EngineType.ONNXRUNTIME
-    engine = RapidOCR(params=params)
+
+    class PageOCR(RapidOCR):
+        def cls_and_rotate(self, crops):
+            rotated, decision = super().cls_and_rotate(crops)
+            self.kept_upright = upright_outliers(crops, decision.cls_res, self.text_cls.cls_thresh)
+            for index in self.kept_upright:
+                rotated[index] = crops[index]
+            return rotated, decision
+
+    engine = PageOCR(params=params)
     # Confirm actual sessions before inference; provider availability alone is insufficient.
     for component in (engine.text_det, engine.text_rec, engine.text_cls):
         if component.session.session.get_providers() != ["CPUExecutionProvider"]:
@@ -254,6 +280,8 @@ def run(page):
         "python_version": platform.python_version(),
         "model_sha256": {kind: value[1] for kind, value in MODELS.items()},
     }
+    if indices := getattr(engine, "kept_upright", None):
+        result["engine_metadata"]["kept_upright_crop_indices"] = indices
     return result
 
 

@@ -33,6 +33,10 @@ SUPPORTED_BACKUP_REVISIONS = {
     "0015_order_currencies",
     "0016_purchasing_raw_inventory",
     "0017_production",
+    "0018_purchase_documents",
+    "0019_order_line_dates",
+    "0020_group_deliveries",
+    "0021_delivery_exceptions",
     REVISION,
 }
 

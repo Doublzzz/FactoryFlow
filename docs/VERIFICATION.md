@@ -1,5 +1,18 @@
 # Verification scope / 验证范围
 
+## Current source / 本次源码 — 2026-12-12
+
+The source workflow builds the web app, runs backend tests on PostgreSQL 18, checks contracts and architecture, runs UI logic tests, verifies the separate MCP package and exercises a real local stdio relay. Look up the exact commit in [Actions](https://github.com/Doublzzz/FactoryFlow/actions). A skipped test is outside that run’s evidence.
+
+- [Reply tests](../apps/api/tests/test_statement_reply.py) cover an unsaved quote with no business effects, explicit line choice, pricing and tax, a registered reply, stale evidence, idempotent retries, rollback and concurrent changes. An actual second signature is selected separately.
+- [Morning briefing](../apps/mcp/tests/test_daily_briefing.py) and [open balances](../apps/api/tests/test_receivables.py) cover shared stock, missing facts, customer and currency separation, receipts against formal statements, reversals and unspecified due dates.
+- [Browser logic](../scripts/test-statement-reply.mjs) checks source selection, explicit confirmation and obsolete proposals. Rendered UI testing requires a separate browser run. The receivables browser smoke test needs a preinstalled Playwright package and Chrome. Native Windows packaging checks require explicit inputs.
+- A local synthetic upgrade and a separate backup restore from the published `0018_purchase_documents` source to `0022_receivables` retained the original export bytes, old response fields, audit and command results. The test settlement stayed at CNY 600.00 with no payment or due date inferred.
+
+合成演练中，48 行账单有 1 行少认 10 件。试算与页面核对金额一致。未说明送货行时先等人选择。另验了更新回信后拒绝过时确认、提交成功但响应丢失时原样重试、第二次回签另选证据。详见[流程和复算数据](WORKFLOWS.md)。
+
+These checks concern synthetic data on a development machine. A browser at phone width does not verify a phone client. No new Windows download, live upgrade, real-customer acceptance, human time saving or commercial outcome is asserted.
+
 
 ## Portable, intake and text-check development evidence — 2026-11-17
 

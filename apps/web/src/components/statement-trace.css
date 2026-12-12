@@ -1,0 +1,31 @@
+/* Use the existing statements workspace and filters. Keep long references selectable. */
+.statement-trace .trace-search { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.trace-search label { min-width: 0; flex: 1 1 320px; }
+.trace-search button { min-height: 44px; }
+.trace-file, .trace-result, .statement-trace li { overflow-wrap: anywhere; }
+.trace-file { color: #415573; font-size: 14px; }
+.trace-result { border-top: 1px solid var(--line); margin-top: 22px; }
+.trace-result h3 { margin: 24px 0 12px; }
+.trace-result p { margin: 10px 0; }
+.trace-result details { margin: 12px 0; }
+.trace-result summary { cursor: pointer; color: #344969; font-weight: 500; }
+.trace-result code { user-select: all; font-size: 13px; }
+.trace-result .text-button + .text-button { margin-left: 16px; }
+.trace-balances { display: flex; flex-wrap: wrap; column-gap: 28px; row-gap: 10px; padding: 15px 18px; color: #314260; background: #f1f5fc; border-radius: 6px; }
+.trace-balances strong { font-size: 17px; margin-left: 4px; white-space: nowrap; }
+.trace-result li { margin: 8px 0; }
+.trace-result .trace-evidence { padding: 0; list-style: none; }
+.trace-evidence li { border-left: 3px solid #c5d1eb; padding: 10px 16px; background: #f7f9ff; scroll-margin: 20px; }
+.trace-evidence li:target { border-color: #394fc8; background: #ecf0ff; }
+.trace-evidence li p { margin: 5px 0; }
+@container line-table (max-width: 762px) {
+  .trace-result .compact-lines tr { grid-template-columns: minmax(0, .85fr) minmax(0, 1fr) minmax(0, 1.4fr); }
+  .trace-result .compact-lines td:nth-child(5) { grid-column: span 2; }
+  .trace-result .compact-lines td:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .trace-search label { flex: 1 1 100%; }
+  .trace-search button { flex: 1 1 auto; min-width: 0; }
+  .trace-balances { padding: 12px; column-gap: 16px; }
+  .trace-result ul:not(.trace-evidence) { padding-left: 20px; }
+}

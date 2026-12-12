@@ -30,6 +30,20 @@ class LifecycleRepository:
     def __init__(self, conn):
         self.conn = conn
 
+    def trace_sources(self, actor, customer, **filters):
+        from factoryflow.modules.statements.adapters.trace_repository import (
+            StatementTraceRepository,
+        )
+
+        return StatementTraceRepository(self.conn).sources(actor, customer, **filters)
+
+    def trace_related(self, actor, customer, delivery, line):
+        from factoryflow.modules.statements.adapters.trace_repository import (
+            StatementTraceRepository,
+        )
+
+        return StatementTraceRepository(self.conn).related(actor, customer, delivery, line)
+
     def available(self):
         return (
             self.conn.execute(text("SELECT to_regclass('statement_approvals')")).scalar_one()

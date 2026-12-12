@@ -20,17 +20,24 @@ from test_archive_migration import BINARY, owned_database
 from test_order_contract import payload
 from test_production import BASE, DAY, finish, fixture, issue, ok, void
 from test_production_safeguards import effects
-from test_supply_restore import rows
+from test_supply_restore import legacy_order_lines, rows
 
 
 def old_rows(engine, tables):
     result = rows(engine, tables)
     with engine.connect() as conn:
+        result["order_lines"] = legacy_order_lines(conn)
+        assert not conn.scalar(
+            text(
+                "SELECT count(*) FROM inventory_ledger t "
+                "WHERE to_jsonb(t)->>'customer_return_id' IS NOT NULL"
+            )
+        )
         result["inventory_ledger"] = list(
             conn.execute(
                 text(
                     "SELECT (to_jsonb(t)-ARRAY['production_order_id',"
-                    "'production_completion_id'])::text "
+                    "'production_completion_id','customer_return_id'])::text "
                     "FROM inventory_ledger t ORDER BY 1"
                 )
             ).scalars()

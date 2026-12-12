@@ -369,7 +369,7 @@ def build(
                 if mcp_base
                 else ""
             )
-            + '"%~dp0runtime\\python\\python.exe" -I -X utf8 '
+            + '"%~dp0runtime\\python\\python.exe" -I -B -X utf8 '
             '"%~dp0scripts\\factory-local.py" '
             + action
             + " --language "
@@ -386,7 +386,7 @@ def build(
                 if mcp_base
                 else ""
             )
-            + '"%~dp0runtime\\python\\pythonw.exe" -I -X utf8 '
+            + '"%~dp0runtime\\python\\pythonw.exe" -I -B -X utf8 '
             '"%~dp0scripts\\recover-offline.py" --language '
             + language
             + (' --data-root "%FF_PORTABLE_DATA%"' if mcp_base else "")
@@ -396,7 +396,7 @@ def build(
     setup = (
         "@echo off\r\nchcp 65001 >nul\r\nsetlocal\r\n"
         "echo 正在校验并安装 FactoryFlow 离线版，请稍候...\r\n"
-        '"%~dp0app\\runtime\\python\\python.exe" -I -X utf8 "%~dp0install.py"\r\n'
+        '"%~dp0app\\runtime\\python\\python.exe" -I -B -X utf8 "%~dp0install.py"\r\n'
         "if errorlevel 1 echo 如提示缺少 MSVCP 或 VCRUNTIME，请按使用说明中的运行库步骤处理。\r\n"
         "pause\r\n"
     )
@@ -404,7 +404,7 @@ def build(
     english_setup = (
         "@echo off\r\nchcp 65001 >nul\r\nsetlocal\r\n"
         "echo Verifying and installing FactoryFlow. Please wait...\r\n"
-        '"%~dp0app\\runtime\\python\\python.exe" -I -X utf8 "%~dp0install.py" --language en\r\n'
+        '"%~dp0app\\runtime\\python\\python.exe" -I -B -X utf8 "%~dp0install.py" --language en\r\n'
         "if errorlevel 1 echo Missing MSVCP or VCRUNTIME? See the runtime steps in Read me.txt.\r\n"
         "pause\r\n"
     )
@@ -440,11 +440,12 @@ def build(
             encoding="utf-8",
             newline="",
         )
-    files = {
-        str(p.relative_to(app)).replace("\\", "/"): digest(p)
-        for p in sorted(app.rglob("*"))
-        if p.is_file()
-    }
+    # Freeze the archive paths once. A local launch after hashing must not add
+    # runtime data or interpreter caches to the distributable.
+    payload = [p for p in sorted(output.rglob("*")) if p.is_file()]
+    if any("__pycache__" in p.parts or p.suffix in {".pyc", ".pyo"} for p in payload):
+        raise ValueError("Unexpected Python cache in package output")
+    files = {p.relative_to(app).as_posix(): digest(p) for p in payload if p.is_relative_to(app)}
     identifier = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:16]
     manifest = {
         "kind": "factoryflow-offline-v1",
@@ -463,9 +464,8 @@ def build(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-        for path in sorted(output.rglob("*")):
-            if path.is_file():
-                z.write(path, str(path.relative_to(output)))
+        for path in [*payload, app / "bundle.json"]:
+            z.write(path, str(path.relative_to(output)))
     receipt = {
         "package": str(archive),
         "sha256": digest(archive),

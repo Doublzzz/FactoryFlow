@@ -26,13 +26,13 @@ def allowed_ocr_process(executable, command):
         command = [part.strip('"') for part in shlex.split(command, posix=False)]
     return (
         isinstance(command, list)
-        and len(command) == 5
+        and len(command) == 6
         and Path(command[0]).resolve() == Path(sys.executable).resolve()
         and (executable is None or Path(executable).resolve() == Path(sys.executable).resolve())
-        and command[1:3] == ["-m", "factoryflow.modules.documents.adapters.ocr_worker"]
-        and Path(command[3]).resolve().parent == Path(tempfile.gettempdir()).resolve()
-        and Path(command[3]).name.startswith("factoryflow-ocr-")
-        and command[4] in {"image/png", "image/jpeg", "application/pdf"}
+        and command[1:4] == ["-B", "-m", "factoryflow.modules.documents.adapters.ocr_worker"]
+        and Path(command[4]).resolve().parent == Path(tempfile.gettempdir()).resolve()
+        and Path(command[4]).name.startswith("factoryflow-ocr-")
+        and command[5] in {"image/png", "image/jpeg", "application/pdf"}
     )
 
 

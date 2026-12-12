@@ -182,6 +182,28 @@ class StatementRepository:
             self.parameters(actor, identifier, body) | {"status": status},
         )
 
+    def consume_line(self, actor, identifier, line):
+        # Decrease only this source before inserting its approval. The DB enforces
+        # capacity on every update, including intermediate states of a batch.
+        changed = self.conn.execute(
+            text(
+                "UPDATE statement_lines SET quantity=:quantity,status=:status,reason=:reason "
+                "WHERE organization_id=:org AND statement_id=:id "
+                "AND delivery_id=:delivery AND order_line_id=:line AND status='included'"
+            ),
+            {
+                "org": actor.organization_id,
+                "id": identifier,
+                "delivery": line["delivery_id"],
+                "line": line["order_line_id"],
+                "quantity": Decimal(line["quantity"]),
+                "status": line["status"],
+                "reason": line["reason"],
+            },
+        )
+        if changed.rowcount != 1:
+            raise BusinessError("STATEMENT_SOURCE_INVALID", 409)
+
     def write_lines(self, actor, identifier, customer_id, lines):
         # Current projection changes; every command also records a complete immutable snapshot.
         self.conn.execute(
@@ -252,7 +274,26 @@ class StatementRepository:
             result[key] = result.get(key, Decimal(0)) + quantity
         return result
 
-    def event(self, actor, identifier, action, reason, *, correction=None):
+    def has_reply_batch(self, actor, identifier):
+        return self.conn.execute(
+            text(
+                "SELECT EXISTS(SELECT 1 FROM statement_events WHERE organization_id=:org "
+                "AND statement_id=:id AND action='apply_reply')"
+            ),
+            {"org": actor.organization_id, "id": identifier},
+        ).scalar_one()
+
+    def event(
+        self,
+        actor,
+        identifier,
+        action,
+        reason,
+        *,
+        correction=None,
+        reply=None,
+        reconfirmation_evidence_id=None,
+    ):
         snapshot = self.get(actor, identifier, history=False)
         if action in {"settle", "correct_settlement"}:
             snapshot["confirmation_evidence_ids"] = [
@@ -265,6 +306,10 @@ class StatementRepository:
                     {"org": actor.organization_id, "id": identifier},
                 ).scalars()
             ]
+        if reconfirmation_evidence_id is not None:
+            snapshot["reconfirmation_evidence_id"] = str(reconfirmation_evidence_id)
+        if reply is not None:
+            snapshot["reply"] = reply
         if correction is not None:
             snapshot["correction"] = correction
         self.conn.execute(

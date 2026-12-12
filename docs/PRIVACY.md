@@ -1,5 +1,11 @@
 # Privacy and snapshot scope / 隐私与快照范围
 
+## Query scope / 查询范围
+
+晨报会把有权查看的订单行、客户、成品余额和各期未收金额交给所选客户端。客户回复试算会处理原话和相关送货明细。临时原话只在本机后端计算，FF 不把它记为客户回信。客户端仍可能留存输入输出或传给外部服务。手机确认使用独立配对的订单和回信凭据，保管在客户端，不能粘贴到聊天、工单或仓库。
+
+The briefing shares authorized order lines, customer identifiers, finished-goods balances and outstanding amounts with the configured client. An unsaved reply estimate sends the text to the local backend in a read-only calculation request. It creates no customer evidence. The client can still retain or forward both the input and the answer. Keep chat-order and reply credentials separate and local, outside prompts, support requests and version control.
+
 ## Optional MCP data flow / 可选 MCP 数据流
 
 The core offline application stores data locally and does not require cloud AI. Enabling the separate MCP adapter gives the configured client the results of authorized queries. Whether that client forwards data to cloud AI depends on the user's chosen client/service; FactoryFlow's local-storage claim does not make that external processing offline. Use a dedicated viewer and keep credentials outside the repository. Synthetic-only write trials require a separate explicit operator configuration; a `synthetic` label alone does not prove isolation.

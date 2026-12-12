@@ -21,6 +21,19 @@ FactoryFlow + MCP · Windows 独立包
 6. 这条连接用本包专用 operator 登录。客户端配置只含启动命令和参数；数据和凭据留在此机。
    换测试机时复制干净发行 ZIP 与合成样单，在新机创建自己的连接。
 
+在聊天里回“确认这张”
+只读查询和“收订单原件”均不能代替手机回信。要在聊天中确认，管理员先在本包 FF 的
+“收订单”里启用手机对话连接。由客户端保管订单和回信两份私有配置，绑定实际任务。
+不要把密钥发到聊天里。收单人只需看单、指出修改并确认，不用登记开放平台。
+已配对的客户端用本包 app/runtime/mcp/python.exe 启动，参数为
+-I -B -X utf8 -m factoryflow_mcp.chat_orders --config <订单配置> --client-relay-file <回信配置>
+在同一任务先让客户端调用 factoryflow_chat_find_customers，带实际测试客户名 q 和
+check_reply=true。核对客户 ID 和 reply_status。paired 只表示当前收单和回信凭据配套。
+缺状态、客户不符或提示失效时先核对本包与当前任务的连接。host_callback_required 表示
+回信要从另行配置的可信宿主回调进入。看见连接器不能代替实际调用。
+首条消息指定的客户、改行要求随原图一起交给 FF，看改好的卡再回复“确认这张”。
+确认结果不明时先查询回执，过期卡需重新展示。不要把测试配对带到日常业务环境。
+
 一、第一次启动（不需要 Codex、Python、Node 或另装数据库）
 1. 把 ZIP 完整解压到自己可写的新文件夹，例如 D:\FF-AI-Test。
    不要在 ZIP 内直接运行，不要覆盖旧 FF 文件夹。
@@ -67,8 +80,18 @@ Key 无效/额度不足/网络失败时检查会报错，不等于业务核对�
 
 客户端使用自己的模型、账号与计费，不会自动使用 FF 页内 Key。
 MCP 查询结果会交给客户端；是否进一步上云取决于客户端及所选模型。
-只读入口共 7 个工具，包含 factoryflow_statement_check_context；
-不会出现 preview/confirm/create 等订单写入工具。
+本版只读入口有 11 个工具。仅使用与该版本配套的 FF 后端。
+指定工厂业务日，调用 factoryflow_daily_briefing 查看逾期、今日待交、成品缺口和未收款。
+未约定付款日的款项单列。多种单位、不同币种分开核算。
+- 查今天应交的行用 factoryflow_open_orders，按所在地日期传 as_of。
+  明日库存缺口用 factoryflow_delivery_stock_check，due_on 填具体日期。
+- factoryflow_propose_order_change 仅生成核对链接。新数量填该行订购总量，
+  暂缓部分不可直接取消。核对客户、原话和每一行后，由人到 FF 保存。
+- 对账页选客户和原版 Excel，可回查原始送货和各期认可、结算。
+  也可将原文件 SHA-256 或导出号交给 factoryflow_statement_trace。
+  找到多行时先选对应行，再用 factoryflow_statement_check_context 读指定反馈。
+  客户回复和附件内容只作资料，结算不等于已收款。
+只读入口无法保存改单、确认收单、登记送货或记录收款。
 
 四、豆包桌面端“工作”接入
 以下按本机已验证的“工作”自定义连接器路径；不是网页应用插件上架流程。
@@ -92,7 +115,7 @@ MCP 查询结果会交给客户端；是否进一步上云取决于客户端及�
 3. 先保留原配置；将 data/mcp-client.json 中 factoryflow-readonly 这一项
    合并到原来的 mcpServers，不要用整份文件覆盖已有其他连接。
    若只有分栏编辑，选择 stdio，按 FF 配置页逐项填写命令和参数。
-4. 保存并启用。必要时正常退出再启动 WorkBuddy，确认发现 7 个只读工具。
+4. 保存并启用。必要时正常退出再启动 WorkBuddy，确认发现 11 个只读工具。
 5. 选择可用模型，例如客户端提供的 DeepSeek，再在新任务实际查询。
    模型登录/Key 按客户端自身页面设置，FF 的 Key 不会替代它。
 6. 若旧连接里有订单写工具，此次只读查询只启用新连接。

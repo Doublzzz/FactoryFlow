@@ -53,6 +53,16 @@ FactoryFlow was built with direct involvement from frontline factory staff, and 
 - **Partial acceptance leaves something to follow up.** Customer acceptance, pending review and current-period settlement are separate records. Accepted quantities can be settled across periods, with carry-forwards explicitly arranged by a person. Neither acceptance nor a finalized statement means payment has arrived.
 - **Later checks can go back to the original and the right version.** Order changes save a new revision, finalized settlement evidence is retained, and delivery records, customer feedback and related files remain available for reference.
 
+## Try the current source
+
+**“There are 48 delivery lines. Ten pieces are missing. How much can we settle?”** Record the customer's reply against the sent statement. FactoryFlow folds away 47 fully accepted lines and shows the exception. In the synthetic example, 10 pieces worth CNY 2.10 stay under review. The proposed total drops from CNY 10,021.31 to CNY 10,019.21. If the reply omits the source, choose the correct delivery line first. A person checks the quote, quantities and amounts. Any required second signature, final settlement and actual payment stay separate.
+
+- Record each line’s due date, keep evidence of requested changes and ship several orders for one customer together.
+- Distinguish a credit return from a replacement or a cancelled remainder. Trace a retained Excel export back to delivery lines, allocations and the customer’s words.
+- Ask the optional read-only assistant about deliveries due today, finished-goods shortages and unpaid balances. Shared stock covers overdue demand first. Balances with no agreed due date have their own group.
+
+These examples require the **current source**. The Windows download is still preview.3. [Walk through a synthetic month](docs/WORKFLOWS.md#english) · [Verification](docs/VERIFICATION.md)
+
 ## Download and try
 
 Windows 10 1903+ / Windows 11 x64 developer preview: [v0.1.0-preview.3](https://github.com/Doublzzz/FactoryFlow/releases/tag/v0.1.0-preview.3). Download `FactoryFlow-Windows-x64-v0.1.0-preview.3.zip`, with purchasing, raw materials, production records, CNY/USD, English installation and optional finished-goods inventory.
@@ -89,7 +99,7 @@ Try this preview with a new data directory and keep existing installations and b
 
 **Use finished-goods inventory when you need it.** Orders, deliveries and statements work without it. Open a balance for each finished item, record receipts and physical counts, then deduct stock with a delivery or explicitly skip it for later review. A shortage needs confirmation before the book balance may go negative. Voiding a delivery reverses its original stock movements; historical deliveries are not deducted retroactively, and an unopened item is not zero stock. Raw materials are managed separately from finished goods. BOM, batches, multiple warehouses and costing are outside this scope.
 
-**Keep CNY and USD separate.** Each order and statement has one currency; a confirmed order's currency cannot change. For the same customer and period, use separate statements for each currency. Amounts are never combined across currencies or converted. Interface language is independent of currency. This adds no payments, invoicing or foreign tax rules.
+**Keep CNY and USD separate.** Each order and statement has one currency; a confirmed order's currency cannot change. For the same customer and period, use separate statements for each currency. Amounts are never combined across currencies or converted. Interface language is independent of currency. The current source includes receivables, partial receipts and invoice records. It has no bank or tax-system integration.
 
 **Purchasing and raw materials.** Import an image/PDF or Excel sheet, or enter a purchase manually, then review, save and print. Saving a purchase does not receive stock. Receive against a purchase order or directly from a supplier; explicitly open raw-material balances, issue, return against an issue and count stock. Prices may be unknown; no payment is inferred.
 
@@ -102,7 +112,7 @@ Try this preview with a new data directory and keep existing installations and b
 - This is a **Windows developer preview**. See the [verification record](docs/VERIFICATION.md) for installation and workflow checks.
 - Single computer only, with no multi-user access over a local network.
 - During the preview, data is not guaranteed to carry over to the next version. Do not keep your only copy of real business data in the preview, and back up regularly.
-- This preview supports **CNY / USD**, without exchange rates, conversion or payments. Customer acceptance and finalized statements do not mean payment was received. Statements and delivery notes are not tax invoices, and foreign tax compliance is not provided.
+- The preview.3 Windows ZIP supports **CNY / USD**, without exchange rates, conversion or payments. Customer acceptance and finalized statements do not mean payment was received. Statements and delivery notes are not tax invoices, and foreign tax compliance is not provided.
 - The UI defaults to Simplified Chinese, with an English switch. Built-in statement Excel, delivery printing and new archives support English; generated files fix their language when created. Customer names, item codes, source text, customer templates and custom layout wording stay as written. Changing language does not alter older exports or archives.
 - Backups and exports contain business information; keep them private. See the [distribution notes](docs/DISTRIBUTION.md) for build inputs and third-party materials.
 
@@ -114,9 +124,9 @@ For now, use the GitHub feature request form to start the conversation. Keep pub
 
 ## Optional AI / MCP integration (source only)
 
-The current source adds a portable FF + MCP build, original-order attachment intake, and a text-only customer-reply check. **The existing preview.3 Windows ZIP is unchanged and does not contain these features.** A new portable binary remains pending second-machine acceptance. Use the matching backend and adapter source; setup is in the [MCP guide](apps/mcp/README.en.md) and [portable guide](docs/PORTABLE-AI-GUIDE-en.txt).
+The current source includes a portable FF + MCP build, original-order intake, statement tracing, reply estimates and morning briefings. **The existing preview.3 Windows ZIP is unchanged and does not contain these features.** A new portable binary remains pending second-machine acceptance. Use the matching backend and adapter source; setup is in the [MCP guide](apps/mcp/README.en.md) and [portable guide](docs/PORTABLE-AI-GUIDE-en.txt).
 
-Seven default read-only tools cover open orders, finished-goods inventory, statement status, customer search, full order details, interrupted-confirmation recovery and selected-reply context. An explicit separate synthetic operator enables order preview/confirmation, for nine tools. A separate one-tool intake connector retains PDF/PNG/JPEG originals and recognition candidates; it stops at `pending_confirmation`. A person checks the original and confirms in FF. All trials require an independently verified synthetic environment; a configuration label does not establish isolation.
+Eleven default read-only tools cover orders, customer search, stock shortages, unpaid balances, change proposals and statement checks. An explicit separate synthetic operator enables order preview and confirmation, for thirteen tools. A separate one-tool intake connector retains PDF/PNG/JPEG originals and recognition candidates; it stops at `pending_confirmation`. A person checks the original and confirms in FF. All trials require an independently verified synthetic environment; a configuration label does not establish isolation.
 
 In isolated synthetic sessions, the FF page, Doubao Work and WorkBuddy read the same selected customer reply and factual context. The page sends only that selected text and related statement facts to the configured provider; attachments are not read. Model/client answers required corrections. People choose the reply, review quotations, versions, quantities and units, then use existing forms for any business action. Customer acceptance or settlement does not establish payment.
 

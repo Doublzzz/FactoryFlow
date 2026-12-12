@@ -47,3 +47,37 @@ class FulfillmentOrders:
             UUID(current["revision_id"]),
             reason,
         )
+
+    def replacement_line(self, actor, current, revision_id, line_id, quantity):
+        """An independently shipped replacement does not consume remaining order quantity."""
+        if current["status"] != "active" or current["revision_id"] != str(revision_id):
+            raise BusinessError("DELIVERY_SOURCE_CONFLICT", 409)
+        for line in self.repository.material_lines(actor, revision_id):
+            if line["id"] != line_id:
+                continue
+            value = Decimal(quantity)
+            if (
+                line["quantity_policy"]["mode"] == "INTEGER_ONLY"
+                and value != value.to_integral_value()
+            ):
+                raise BusinessError("UNIT_REQUIRES_INTEGER_QUANTITY")
+            return {
+                **line,
+                "quantity": quantity,
+                "order_id": current["id"],
+                "revision_id": str(revision_id),
+            }
+        raise BusinessError("DELIVERY_SOURCE_CONFLICT", 409)
+
+    def apply_closure(self, actor, current, line_id, quantity, reason, *, reverse=False):
+        self.repository.apply_closure(
+            actor, UUID(current["id"]), line_id, Decimal(quantity) * (-1 if reverse else 1)
+        )
+        self.repository.event(
+            actor,
+            UUID(current["id"]),
+            "short_reopen" if reverse else "short_close",
+            current["version"] + 1,
+            UUID(current["revision_id"]),
+            reason,
+        )
